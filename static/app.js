@@ -23,6 +23,37 @@ function getTuning() {
     volume: Number(tuning.volume.value)
   };
 }
+function getEmotionSettings() {
+  return {
+    emotion: document.getElementById("emotion").value,
+    intensity: Number(document.getElementById("emotion-intensity").value),
+    emphasis: document.getElementById("emphasis-words").value.trim()
+  };
+}
+function saveEmotionSettings() {
+  const settings = getEmotionSettings();
+  document.getElementById("emotion-intensity-value").textContent = settings.intensity + "%";
+  try {
+    localStorage.setItem("sunotext-emotion-settings", JSON.stringify(settings));
+  } catch (_) {}
+  document.getElementById("emotion-note").textContent =
+    settings.emotion === "neutral"
+      ? "Neutral delivery selected. Exact expression depends on the selected voice and provider."
+      : "Selected expression: " + settings.emotion + ". Intensity adjusts supported delivery settings; voice character may vary.";
+}
+try {
+  const savedEmotion = JSON.parse(localStorage.getItem("sunotext-emotion-settings") || "null");
+  if (savedEmotion) {
+    if (["neutral","romantic","sad","happy","dramatic","motivational","calm"].includes(savedEmotion.emotion)) document.getElementById("emotion").value = savedEmotion.emotion;
+    if (Number.isFinite(savedEmotion.intensity)) document.getElementById("emotion-intensity").value = Math.min(100, Math.max(0, savedEmotion.intensity));
+    if (typeof savedEmotion.emphasis === "string") document.getElementById("emphasis-words").value = savedEmotion.emphasis.slice(0,120);
+  }
+} catch (_) {}
+document.getElementById("emotion").addEventListener("change", saveEmotionSettings);
+document.getElementById("emotion-intensity").addEventListener("input", saveEmotionSettings);
+document.getElementById("emphasis-words").addEventListener("input", saveEmotionSettings);
+saveEmotionSettings();
+
 function updateTuningLabels() {
   const value = getTuning();
   document.getElementById("speed-value").textContent = value.speed.toFixed(2) + "×";
@@ -182,43 +213,53 @@ async function speakWithDevice(text, preview) {
   const language = document.getElementById("language").value;
   const languageMap = {"English":"en-US","Hindi":"hi-IN","Marathi":"mr-IN","Spanish":"es-ES","French":"fr-FR","German":"de-DE"};
   const wantedLang = languageMap[language] || "en-US";
-  const selectedName = voiceSelect.value;
-  const selectedVoice = voices.find(v => v.name === selectedName);
+  const selectedVoice = voices.find(v => v.name === voiceSelect.value);
   const matchingVoice = voices.find(v => v.lang.toLowerCase().startsWith(wantedLang.slice(0,2).toLowerCase()));
-  const voice = selectedVoice && selectedVoice.lang.toLowerCase().startsWith(wantedLang.slice(0,2).toLowerCase())
-    ? selectedVoice : matchingVoice;
+  const voice = selectedVoice && selectedVoice.lang.toLowerCase().startsWith(wantedLang.slice(0,2).toLowerCase()) ? selectedVoice : matchingVoice;
   const controls = getTuning();
-  const presetRate = selectedPreset === "storytelling" ? 0.92 : selectedPreset === "calm" ? 0.88 : 1;
-  const presetPitch = selectedPreset === "romantic" ? 1.08 : 1;
+  const expression = getEmotionSettings();
+  const intensity = expression.intensity / 100;
+  const emotionRate = {neutral:1, romantic:0.97, sad:0.88, happy:1.08, dramatic:0.94, motivational:1.06, calm:0.9}[expression.emotion];
+  const emotionPitch = {neutral:1, romantic:1.08, sad:0.88, happy:1.12, dramatic:0.96, motivational:1.06, calm:0.92}[expression.emotion];
+  const baseRate = (selectedPreset === "storytelling" ? 0.92 : selectedPreset === "calm" ? 0.88 : 1) * (1 + (emotionRate - 1) * intensity);
+  const basePitch = (selectedPreset === "romantic" ? 1.08 : 1) * (1 + (emotionPitch - 1) * intensity);
   const lineMode = document.getElementById("line-mode").checked;
   const pauseMs = Number(document.getElementById("line-pause").value);
-  const chunks = lineMode ? text.split(/[\r\n]+/).map(line => line.trim()).filter(Boolean) : [text.trim()];
+  const lines = lineMode ? text.split(/[\r\n]+/).map(line => line.trim()).filter(Boolean) : [text.trim()];
+  const keywords = expression.emphasis.split(",").map(word => word.trim()).filter(Boolean).sort((a,b) => b.length-a.length);
+  const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const emphasisPattern = keywords.length ? new RegExp("(" + keywords.map(escapeRegExp).join("|") + ")", "gi") : null;
+  const speechParts = [];
+  lines.forEach((line, lineIndex) => {
+    const parts = emphasisPattern ? line.split(emphasisPattern).filter(Boolean) : [line];
+    parts.forEach(part => {
+      const emphasized = keywords.some(word => part.toLowerCase() === word.toLowerCase());
+      speechParts.push({text:part, emphasized, lineEnd:false});
+    });
+    if (speechParts.length) speechParts[speechParts.length - 1].lineEnd = lineIndex < lines.length - 1;
+  });
   synth.cancel();
   synth.resume();
   await new Promise(resolve => setTimeout(resolve, 120));
-  for (let i = 0; i < chunks.length; i++) {
+  for (let i = 0; i < speechParts.length; i++) {
+    const part = speechParts[i];
     await new Promise((resolve, reject) => {
-      const utterance = new SpeechSynthesisUtterance(chunks[i]);
-      if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
-      else { utterance.lang = wantedLang; }
-      utterance.rate = Math.min(2, Math.max(0.1, presetRate * controls.speed));
-      utterance.pitch = Math.min(2, Math.max(0.1, presetPitch * (1 + controls.pitch / 100)));
+      const utterance = new SpeechSynthesisUtterance(part.text);
+      if (voice) { utterance.voice = voice; utterance.lang = voice.lang; } else utterance.lang = wantedLang;
+      utterance.rate = Math.min(2, Math.max(0.1, baseRate * controls.speed * (part.emphasized ? 0.96 : 1)));
+      utterance.pitch = Math.min(2, Math.max(0.1, basePitch * (1 + controls.pitch / 100) * (part.emphasized ? 1.12 : 1)));
       utterance.volume = controls.volume / 100;
-      utterance.onstart = () => {
-        if (i === 0) showStatus(preview ? "Playing device voice preview…" : "Narrating line by line…", "success");
-      };
+      utterance.onstart = () => { if (i === 0) showStatus(preview ? "Playing device voice preview…" : "Narrating with selected expression…", "success"); };
       utterance.onend = resolve;
       utterance.onerror = event => {
         const reason = event.error || "unknown";
-        const hint = reason === "synthesis-failed" || reason === "voice-unavailable"
-          ? " Install or update Speech Services by Google in Android Settings, then try again."
-          : "";
+        const hint = reason === "synthesis-failed" || reason === "voice-unavailable" ? " Install or update Speech Services by Google in Android Settings, then try again." : "";
         reject(new Error("Device speech error: " + reason + "." + hint));
       };
-      try { synth.speak(utterance); }
-      catch (_) { reject(new Error("Could not start device speech. Try opening SunoText in Chrome.")); }
+      try { synth.speak(utterance); } catch (_) { reject(new Error("Could not start device speech. Try opening SunoText in Chrome.")); }
     });
-    if (i < chunks.length - 1 && pauseMs > 0) await new Promise(resolve => setTimeout(resolve, pauseMs));
+    if (part.lineEnd && pauseMs > 0) await new Promise(resolve => setTimeout(resolve, pauseMs));
+    else if (part.emphasized) await new Promise(resolve => setTimeout(resolve, 120));
   }
   showStatus(preview ? "Preview finished." : "Speech finished. Device mode cannot download an MP3.", "success");
 }
@@ -285,7 +326,7 @@ async function previewGeneratedVoice() {
   const endpoint = mode === "edge" ? "/api/generate-free" : "/api/generate";
   try {
     const response = await fetch(endpoint, {method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({text:"Hello! This is a preview of your selected voice.", voice_id:voiceSelect.value, preset:"natural", speed:getTuning().speed, pitch_hz:getTuning().pitch, volume:getTuning().volume})});
+      body:JSON.stringify({text:"Hello! This is a preview of your selected voice.", voice_id:voiceSelect.value, preset:"natural", speed:getTuning().speed, pitch_hz:getTuning().pitch, volume:getTuning().volume, emotion:getEmotionSettings().emotion, intensity:getEmotionSettings().intensity})});
     if (!response.ok) throw new Error(await readError(response));
     const blob = await response.blob();
     if (audioUrl) URL.revokeObjectURL(audioUrl);
@@ -371,7 +412,9 @@ generateBtn.addEventListener("click", async () => {
         language: document.getElementById("language").value,
         speed: getTuning().speed,
         pitch_hz: getTuning().pitch,
-        volume: getTuning().volume
+        volume: getTuning().volume,
+        emotion: getEmotionSettings().emotion,
+        intensity: getEmotionSettings().intensity
       })
     });
     if (!response.ok) throw new Error(await readError(response));
