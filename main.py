@@ -9,22 +9,61 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="SunoText API", version="1.0.0")
+app = FastAPI(title="SunoText API", version="1.1.0")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 API_KEY = os.getenv("ELEVENLABS_API_KEY", "").strip()
 BASE_URL = "https://api.elevenlabs.io/v1"
 requests_by_ip: dict[str, Deque[float]] = defaultdict(deque)
+RATE_LIMIT = 8
+RATE_WINDOW_SECONDS = 60
 
 
 def enforce_rate_limit(ip: str) -> None:
     now = time.time()
     window = requests_by_ip[ip]
-    while window and now - window[0] > 60:
+    while window and now - window[0] > RATE_WINDOW_SECONDS:
         window.popleft()
-    if len(window) >= 8:
-        raise HTTPException(status_code=429, detail="Too many requests. Please wait a minute and try again.")
+    if len(window) >= RATE_LIMIT:
+        raise HTTPException(
+            status_code=429,
+            detail="You've reached SunoText's short-term safety limit. Please wait about a minute before generating again.",
+            headers={"Retry-After": str(max(1, int(RATE_WINDOW_SECONDS - (now - window[0]))))},
+        )
     window.append(now)
+
+
+def provider_error(response: httpx.Response) -> HTTPException:
+    """Translate provider failures into actionable, safe messages."""
+    status = response.status_code
+    try:
+        payload = response.json()
+        detail = payload.get("detail", {})
+        if isinstance(detail, dict):
+            detail = detail.get("message") or detail.get("status")
+        if not isinstance(detail, str):
+            detail = ""
+    except (ValueError, TypeError):
+        detail = ""
+
+    if status == 401:
+        message = "ElevenLabs rejected the API key. Check that the key is active and correctly configured in Render."
+    elif status == 403:
+        message = "This ElevenLabs account or API key does not have permission for this request. Check your plan and key permissions."
+    elif status == 404:
+        message = "The selected voice was not found or is unavailable to this account. Choose another voice and try again."
+    elif status == 429:
+        message = "ElevenLabs rate limit or credit allowance reached. Check your account usage and subscription; waiting will only help if this is a temporary rate limit."
+    elif status in (400, 422):
+        message = "ElevenLabs could not process this text or voice setting. Try shorter text or another voice."
+    elif status >= 500:
+        message = "ElevenLabs is temporarily unavailable. Please wait a moment and try again."
+    else:
+        message = "Speech generation failed at ElevenLabs. Please check your account and try again."
+
+    if detail:
+        message += f" Provider detail: {detail[:240]}"
+    return HTTPException(status_code=429 if status == 429 else 502, detail=message)
 
 
 @app.get("/")
@@ -40,11 +79,16 @@ async def health():
 @app.get("/api/voices")
 async def voices():
     if not API_KEY:
-        raise HTTPException(status_code=503, detail="Speech provider is not configured yet. Add ELEVENLABS_API_KEY in the hosting dashboard.")
-    async with httpx.AsyncClient(timeout=20) as client:
-        response = await client.get(f"{BASE_URL}/voices", headers={"xi-api-key": API_KEY})
+        raise HTTPException(status_code=503, detail="Speech provider is not configured. Add ELEVENLABS_API_KEY in Render Environment settings.")
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.get(f"{BASE_URL}/voices", headers={"xi-api-key": API_KEY})
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="The voice library took too long to respond. Please refresh and try again.")
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Could not connect to ElevenLabs. Please try again shortly.")
     if response.status_code >= 400:
-        raise HTTPException(status_code=502, detail="Could not load voices from the speech provider.")
+        raise provider_error(response)
     data = response.json()
     return {"voices": [
         {"voice_id": v.get("voice_id"), "name": v.get("name"), "category": v.get("category", "")}
@@ -63,9 +107,10 @@ class SpeechRequest(BaseModel):
 async def generate(payload: SpeechRequest, request: Request):
     enforce_rate_limit(request.client.host if request.client else "unknown")
     if not API_KEY:
-        raise HTTPException(status_code=503, detail="Speech generation is not configured yet. Add ELEVENLABS_API_KEY in the hosting dashboard.")
+        raise HTTPException(status_code=503, detail="Speech generation is not configured. Add ELEVENLABS_API_KEY in Render Environment settings.")
     if not payload.text.strip():
         raise HTTPException(status_code=400, detail="Please enter some text.")
+
     settings = {
         "natural": {"stability": 0.55, "similarity_boost": 0.75, "style": 0.0},
         "romantic": {"stability": 0.42, "similarity_boost": 0.80, "style": 0.35},
@@ -78,17 +123,27 @@ async def generate(payload: SpeechRequest, request: Request):
         "voice_settings": settings[payload.preset],
     }
     headers = {"xi-api-key": API_KEY, "Content-Type": "application/json", "Accept": "audio/mpeg"}
-    async with httpx.AsyncClient(timeout=90) as client:
-        response = await client.post(
-            f"{BASE_URL}/text-to-speech/{payload.voice_id}",
-            params={"output_format": "mp3_44100_128"},
-            headers=headers,
-            json=body,
-        )
+    try:
+        async with httpx.AsyncClient(timeout=90) as client:
+            response = await client.post(
+                f"{BASE_URL}/text-to-speech/{payload.voice_id}",
+                params={"output_format": "mp3_44100_128"},
+                headers=headers,
+                json=body,
+            )
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="Audio generation took too long. Try a shorter script or try again later.")
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Could not connect to ElevenLabs. Check your connection and try again.")
+
     if response.status_code >= 400:
-        raise HTTPException(status_code=502, detail="Speech generation failed. Check your voice selection and provider account limits.")
-    return StreamingResponse(iter([response.content]), media_type="audio/mpeg",
-                             headers={"Content-Disposition": 'attachment; filename="sunotext-audio.mp3"'})
+        raise provider_error(response)
+
+    return StreamingResponse(
+        iter([response.content]),
+        media_type="audio/mpeg",
+        headers={"Content-Disposition": 'attachment; filename="sunotext-audio.mp3"'},
+    )
 
 
 if __name__ == "__main__":
