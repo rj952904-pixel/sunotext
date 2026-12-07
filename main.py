@@ -7,6 +7,7 @@ from typing import Deque
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
+import edge_tts
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -21,6 +22,7 @@ BASE_URL = "https://api.elevenlabs.io/v1"
 requests_by_ip: dict[str, Deque[float]] = defaultdict(deque)
 RATE_LIMIT = 8
 RATE_WINDOW_SECONDS = 60
+EDGE_SUPPORTED = ("en-", "hi-", "mr-", "es-", "fr-", "de-")
 
 
 def enforce_rate_limit(ip: str) -> None:
@@ -78,8 +80,52 @@ async def home():
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "provider_configured": bool(API_KEY)}
+    return {"status": "ok", "provider_configured": bool(API_KEY), "free_mp3_provider": "edge-tts"}
 
+
+
+@app.get("/api/edge-voices")
+async def edge_voices():
+    try:
+        voices = await edge_tts.list_voices()
+        return {"voices": [{"voice_id": v["ShortName"], "name": v["FriendlyName"], "gender": v.get("Gender", ""), "locale": v.get("Locale", "")} for v in voices if v.get("Locale", "").startswith(EDGE_SUPPORTED)]}
+    except Exception as exc:
+        logger.exception("Could not load free MP3 voices")
+        raise HTTPException(status_code=502, detail="The free voice catalogue is temporarily unavailable. Please try again.") from exc
+
+
+class FreeSpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1500)
+    voice_id: str = Field(min_length=3, max_length=100)
+    preset: str = Field(default="natural", pattern="^(natural|romantic|storytelling|calm)$")
+    language: str = Field(default="English", max_length=30)
+
+
+@app.post("/api/generate-free")
+async def generate_free(payload: FreeSpeechRequest, request: Request):
+    enforce_rate_limit(request.client.host if request.client else "unknown")
+    if not payload.text.strip():
+        raise HTTPException(status_code=400, detail="Please enter some text.")
+    try:
+        available = await edge_tts.list_voices()
+        allowed = {v["ShortName"] for v in available if v.get("Locale", "").startswith(EDGE_SUPPORTED)}
+        if payload.voice_id not in allowed:
+            raise HTTPException(status_code=400, detail="That voice is not in the supported voice library. Refresh the voice list.")
+        rate = {"natural": "+0%", "romantic": "-5%", "storytelling": "-8%", "calm": "-12%"}[payload.preset]
+        pitch = {"natural": "+0Hz", "romantic": "+2Hz", "storytelling": "+0Hz", "calm": "-2Hz"}[payload.preset]
+        communicator = edge_tts.Communicate(payload.text.strip(), payload.voice_id, rate=rate, pitch=pitch)
+        audio = bytearray()
+        async for chunk in communicator.stream():
+            if chunk["type"] == "audio":
+                audio.extend(chunk["data"])
+        if not audio:
+            raise HTTPException(status_code=502, detail="The free speech service returned no audio. Please try again.")
+        return StreamingResponse(iter([bytes(audio)]), media_type="audio/mpeg", headers={"Content-Disposition": 'attachment; filename="sunotext-free-audio.mp3"'})
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Free MP3 generation failed")
+        raise HTTPException(status_code=502, detail="Free MP3 generation is temporarily unavailable. Please retry or use Device voice mode.") from exc
 
 @app.get("/api/voices")
 async def voices():
