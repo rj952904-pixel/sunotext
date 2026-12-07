@@ -98,6 +98,36 @@
         </div>
       </section>
 
+      <section class="emotion-tools" aria-labelledby="emotion-title">
+        <div class="field-label" id="emotion-title">Emotion & expression <span class="optional">MAKE EVERY LINE FEEL DIFFERENT</span></div>
+        <div class="emotion-grid">
+          <label class="emotion-field" for="emotion">
+            <span class="field-label">Expression</span>
+            <div class="select-wrap">
+              <select id="emotion">
+                <option value="neutral">Neutral</option>
+                <option value="romantic">Romantic</option>
+                <option value="sad">Sad</option>
+                <option value="happy">Happy</option>
+                <option value="dramatic">Dramatic</option>
+                <option value="motivational">Motivational</option>
+                <option value="calm">Calm</option>
+              </select><span>⌄</span>
+            </div>
+          </label>
+          <label class="emotion-field" for="emotion-intensity">
+            <span class="emotion-range-label"><span class="field-label">Intensity</span><output id="emotion-intensity-value">50%</output></span>
+            <input id="emotion-intensity" type="range" min="0" max="100" step="5" value="50">
+          </label>
+        </div>
+        <label class="emotion-field emphasis-field" for="emphasis-words">
+          <span class="field-label">Emphasis words <span class="optional">OPTIONAL</span></span>
+          <input id="emphasis-words" type="text" maxlength="120" placeholder="e.g. mohabbat, zindagi, forever">
+          <span class="field-hint">Device voice adds a small pause around matching words. For MP3, use punctuation to guide emphasis.</span>
+        </label>
+        <p id="emotion-note" class="field-hint">Expression gently adjusts speech delivery. The exact effect depends on your selected voice and provider.</p>
+      </section>
+
       <button class="generate-btn" id="generate-btn" type="button"><span>✦</span> Generate speech <span class="arrow">↗</span></button>
       <p class="secure-note"><span>⌑</span> Your text is processed securely and is not stored by SunoText.</p>
       <div id="status" class="status" role="status" aria-live="polite"></div>
