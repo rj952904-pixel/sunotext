@@ -192,7 +192,7 @@ async function speakWithDevice(text, preview) {
   const presetPitch = selectedPreset === "romantic" ? 1.08 : 1;
   const lineMode = document.getElementById("line-mode").checked;
   const pauseMs = Number(document.getElementById("line-pause").value);
-  const chunks = lineMode ? text.split(/[\\r\\n]+/).map(line => line.trim()).filter(Boolean) : [text.trim()];
+  const chunks = lineMode ? text.split(/[\r\n]+/).map(line => line.trim()).filter(Boolean) : [text.trim()];
   synth.cancel();
   synth.resume();
   await new Promise(resolve => setTimeout(resolve, 120));
