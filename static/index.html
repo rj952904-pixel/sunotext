@@ -38,9 +38,14 @@
           <div class="select-wrap"><select id="language"><option>English</option><option>Hindi</option><option>Marathi</option><option>Spanish</option><option>French</option><option>German</option><option>Other / multilingual</option></select><span>⌄</span></div>
         </div>
         <div class="field">
-          <label class="field-label" for="voice">AI voice</label>
-          <div class="select-wrap"><select id="voice" disabled><option>Loading voices…</option></select><span>⌄</span></div>
-          <div class="field-hint" id="voice-hint">Connect the speech provider to load voices.</div>
+          <label class="field-label" for="voice-search">Find a voice</label>
+          <input id="voice-search" class="voice-search" type="search" placeholder="Search voice names…" autocomplete="off">
+          <div class="voice-controls">
+            <div class="select-wrap"><select id="gender-filter" aria-label="Filter voices"><option value="all">All voices</option><option value="female">Female</option><option value="male">Male</option></select><span>⌄</span></div>
+            <div class="select-wrap"><select id="voice" disabled aria-label="AI voice"><option>Loading voices…</option></select><span>⌄</span></div>
+          </div>
+          <div class="voice-actions"><div class="field-hint" id="voice-hint">Loading your voice library…</div><button id="preview-voice" class="text-button" type="button" disabled>▶ Preview voice</button></div>
+          <audio id="preview-player" class="preview-player hidden" controls></audio>
         </div>
       </div>
 
