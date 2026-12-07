@@ -808,74 +808,95 @@ document.getElementById("language").addEventListener("change", () => {
  function encodeWav(channels,sr){const frames=channels[0].length,n=channels.length,bytes=frames*n*2,buffer=new ArrayBuffer(44+bytes),view=new DataView(buffer),write=(o,s)=>{for(let i=0;i<s.length;i++)view.setUint8(o+i,s.charCodeAt(i));};write(0,"RIFF");view.setUint32(4,36+bytes,true);write(8,"WAVE");write(12,"fmt ");view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,n,true);view.setUint32(24,sr,true);view.setUint32(28,sr*n*2,true);view.setUint16(32,n*2,true);view.setUint16(34,16,true);write(36,"data");view.setUint32(40,bytes,true);let o=44;for(let i=0;i<frames;i++)for(let ch=0;ch<n;ch++){const x=Math.max(-1,Math.min(1,channels[ch][i]));view.setInt16(o,x<0?x*32768:x*32767,true);o+=2;}return new Blob([buffer],{type:"audio/wav"});}
 })();
 
-// SunoText Multi-Voice Dialogue Studio — two neural speakers, stitched into one WAV.
+// SunoText Multi-Voice Dialogue Studio — resilient browser-side WAV assembly.
 (() => {
  const $=id=>document.getElementById(id),script=$("dialogue-script"),voiceA=$("dialogue-voice-a"),voiceB=$("dialogue-voice-b"),button=$("dialogue-generate");
  if(!script||!voiceA||!voiceB||!button)return;
- const progress=$("dialogue-progress"),preview=$("dialogue-preview"),AC=window.AudioContext||window.webkitAudioContext;
- let busy=false,lastUrl=null;
+ const progress=$("dialogue-progress"),preview=$("dialogue-preview");
+ let busy=false,lastUrl=null,voicesReady=false;
  const setProgress=message=>{progress.textContent=message;};
  function parseDialogue(){
   const lines=script.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   if(!lines.length)throw Error("Write your dialogue first.");
-  if(lines.length>6)throw Error("Please use 6 turns or fewer per export. This keeps generation within the service rate limit.");
+  if(lines.length>6)throw Error("Please use 6 turns or fewer per export.");
   const turns=lines.map((line,index)=>{
    const match=line.match(/^([AB])\s*:\s*(.+)$/i);
    if(!match)throw Error("Line "+(index+1)+" must start with A: or B: followed by dialogue.");
    return {speaker:match[1].toUpperCase(),text:match[2].trim()};
   });
-  const total=turns.reduce((n,t)=>n+t.text.length,0);
-  if(total>2200)throw Error("Keep the total spoken text under 2,200 characters.");
-  if(turns.some(t=>t.text.length>1500))throw Error("Each speaker turn must be under 1,500 characters.");
+  if(turns.reduce((n,t)=>n+t.text.length,0)>2200)throw Error("Keep the total spoken text under 2,200 characters.");
   return turns;
  }
  function refresh(){
   $("dialogue-count").textContent=script.value.length+" / 2,500 characters";
-  // Keep the action available once voices load; show validation on click.
-  button.disabled=busy||!voiceA.value||!voiceB.value;
+  button.disabled=busy;
  }
- script.addEventListener("input",refresh);voiceA.addEventListener("change",refresh);voiceB.addEventListener("change",refresh);
+ script.addEventListener("input",refresh);
+ voiceA.addEventListener("change",refresh);
+ voiceB.addEventListener("change",refresh);
  async function loadSpeakerVoices(){
   try{
-   const response=await fetch("/api/edge-voices");if(!response.ok)throw Error("Could not load the neural voice list.");
-   const data=await response.json(),voices=data.voices||[];
+   setProgress("Loading neural speaker voices…");
+   const response=await fetch("/api/edge-voices",{cache:"no-store"});
+   if(!response.ok)throw Error("Voice service returned HTTP "+response.status+".");
+   const data=await response.json(),voices=Array.isArray(data.voices)?data.voices:[];
+   if(!voices.length)throw Error("No supported neural voices are available right now.");
    [voiceA,voiceB].forEach((select,index)=>{
-    select.innerHTML="";
-    voices.forEach(v=>{const option=document.createElement("option");option.value=v.voice_id;option.textContent=v.name+" · "+v.locale+" · "+v.gender;select.appendChild(option);});
-    if(voices.length)select.selectedIndex=Math.min(index,voices.length-1);
+    select.replaceChildren();
+    voices.forEach(v=>{const option=document.createElement("option");option.value=v.voice_id;option.textContent=(v.name||v.voice_id)+" · "+(v.locale||"");select.appendChild(option);});
+    select.selectedIndex=Math.min(index,voices.length-1);
    });
-   if(!voices.length)throw Error("No supported neural voices are available.");
-   setProgress(voices.length+" neural voices loaded. Enter lines starting with A: or B:, then tap Generate dialogue WAV.");
-   refresh();
-  }catch(error){voiceA.innerHTML='<option value="">Voice list unavailable</option>';voiceB.innerHTML='<option value="">Voice list unavailable</option>';button.disabled=true;setProgress("Could not load speaker voices: "+error.message+" Refresh the page and try again.");}
+   voicesReady=true;
+   setProgress(voices.length+" neural voices ready. Add A: and B: lines, then generate.");
+  }catch(error){
+   voicesReady=false;
+   voiceA.innerHTML='<option value="">Voice list unavailable</option>';
+   voiceB.innerHTML='<option value="">Voice list unavailable</option>';
+   setProgress("Voice list error: "+error.message+" Refresh to retry.");
+  }
+  refresh();
  }
  function wavBlob(channels,sampleRate){
   const frames=channels[0].length,n=channels.length,bytes=frames*n*2,buffer=new ArrayBuffer(44+bytes),view=new DataView(buffer);
   const write=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i));};
   write(0,"RIFF");view.setUint32(4,36+bytes,true);write(8,"WAVE");write(12,"fmt ");view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,n,true);view.setUint32(24,sampleRate,true);view.setUint32(28,sampleRate*n*2,true);view.setUint16(32,n*2,true);view.setUint16(34,16,true);write(36,"data");view.setUint32(40,bytes,true);
-  let offset=44;for(let i=0;i<frames;i++)for(let c=0;c<n;c++){const x=Math.max(-1,Math.min(1,channels[c][i]));view.setInt16(offset,x<0?x*32768:x*32767,true);offset+=2;}
+  let offset=44;
+  for(let i=0;i<frames;i++)for(let ch=0;ch<n;ch++){const x=Math.max(-1,Math.min(1,channels[ch][i]));view.setInt16(offset,x<0?x*32768:x*32767,true);offset+=2;}
   return new Blob([buffer],{type:"audio/wav"});
  }
  button.addEventListener("click",async()=>{
-  if(busy)return;let turns;
-  try{turns=parseDialogue();}catch(error){setProgress(error.message);return;}
-  if(!AC){setProgress("Audio assembly is not supported in this browser.");return;}
-  const pause=Number($("dialogue-pause").value);
-  if(!Number.isFinite(pause)||pause<0||pause>3000){setProgress("Pause must be between 0 and 3,000 milliseconds.");return;}
-  busy=true;button.disabled=true;button.textContent="Generating conversation…";
-  const generated=[],context=new AC();
+  if(busy)return;
+  let turns,context=null;
   try{
+   if(!voicesReady||!voiceA.value||!voiceB.value)throw Error("Speaker voices are still loading or unavailable. Wait for the voice-ready message and retry.");
+   turns=parseDialogue();
+   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+   if(!AudioContextClass)throw Error("This browser does not support WAV assembly. Open SunoText in the latest Chrome.");
+   const pause=Number($("dialogue-pause").value);
+   if(!Number.isFinite(pause)||pause<0||pause>3000)throw Error("Pause must be between 0 and 3,000 milliseconds.");
+   busy=true;refresh();button.textContent="Generating conversation…";
+   context=new AudioContextClass();
+   const generated=[];
    for(let i=0;i<turns.length;i++){
     const turn=turns[i],voice=turn.speaker==="A"?voiceA.value:voiceB.value;
     setProgress("Generating turn "+(i+1)+" of "+turns.length+" · Speaker "+turn.speaker+"…");
-    const response=await fetch("/api/generate-free",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-     text:turn.text,voice_id:voice,preset:"natural",language:"Other / multilingual",speed:1,pitch_hz:0,volume:100,emotion:"neutral",intensity:50
-    })});
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
+    let response;
+    try{
+     response=await fetch("/api/generate-free",{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify({text:turn.text,voice_id:voice,preset:"natural",language:"Other / multilingual",speed:1,pitch_hz:0,volume:100,emotion:"neutral",intensity:50})});
+    }catch(networkError){
+     if(networkError.name==="AbortError")throw Error("Turn "+(i+1)+" timed out. Try fewer or shorter lines.");
+     throw Error("Could not connect while generating turn "+(i+1)+". Check your connection and retry.");
+    }finally{clearTimeout(timer);}
     if(!response.ok)throw Error("Turn "+(i+1)+" failed: "+await readError(response));
-    const blob=await response.blob();if(!blob.size)throw Error("Turn "+(i+1)+" returned an empty audio file.");
-    generated.push(await context.decodeAudioData(await blob.arrayBuffer()));
+    const audioBlob=await response.blob();
+    if(!audioBlob.size)throw Error("Turn "+(i+1)+" returned an empty audio file.");
+    try{generated.push(await context.decodeAudioData(await audioBlob.arrayBuffer()));}
+    catch(_){throw Error("Your browser could not decode the generated MP3 on turn "+(i+1)+". Try the latest Chrome or another voice.");}
    }
-   const rate=Math.max(...generated.map(a=>a.sampleRate)),gap=Math.round(rate*pause/1000),totalFrames=generated.reduce((n,a)=>n+Math.ceil(a.duration*rate),0)+gap*(generated.length-1);
+   setProgress("Combining dialogue into WAV…");
+   const rate=Math.max(...generated.map(a=>a.sampleRate)),gap=Math.round(rate*pause/1000);
+   const totalFrames=generated.reduce((n,a)=>n+Math.ceil(a.duration*rate),0)+gap*(generated.length-1);
    const output=[new Float32Array(totalFrames),new Float32Array(totalFrames)];let cursor=0;
    generated.forEach(audio=>{
     const length=Math.ceil(audio.duration*rate),channels=[audio.getChannelData(0),audio.getChannelData(Math.min(1,audio.numberOfChannels-1))];
@@ -884,15 +905,15 @@ document.getElementById("language").addEventListener("change", () => {
    });
    let peak=0;for(let ch=0;ch<2;ch++)for(let i=0;i<totalFrames;i++)peak=Math.max(peak,Math.abs(output[ch][i]));
    if(peak>0){const gain=Math.min(1,.95/peak);for(let ch=0;ch<2;ch++)for(let i=0;i<totalFrames;i++)output[ch][i]*=gain;}
-   const blob=wavBlob(output,rate);if(lastUrl)URL.revokeObjectURL(lastUrl);lastUrl=URL.createObjectURL(blob);preview.src=lastUrl;
-   const link=document.createElement("a");link.href=lastUrl;link.download="sunotext-multi-voice-dialogue.wav";document.body.append(link);link.click();link.remove();
-   setProgress("Conversation ready: "+turns.length+" turns · "+(totalFrames/rate).toFixed(1)+" seconds. Preview or use the downloaded WAV.");
-  }catch(error){setProgress(error.message);}
-  finally{await context.close();busy=false;button.textContent="Generate dialogue WAV";refresh();}
+   const wav=wavBlob(output,rate);if(lastUrl)URL.revokeObjectURL(lastUrl);
+   lastUrl=URL.createObjectURL(wav);preview.src=lastUrl;preview.load();
+   const link=document.createElement("a");link.href=lastUrl;link.download="sunotext-multi-voice-dialogue.wav";document.body.appendChild(link);link.click();link.remove();
+   setProgress("Success! "+turns.length+" turns combined. Preview or save your WAV file.");
+  }catch(error){setProgress("Generation failed: "+(error.message||"Unknown error"));}
+  finally{if(context){try{await context.close();}catch(_){}}busy=false;button.textContent="Generate dialogue WAV";refresh();}
  });
  loadSpeakerVoices();
 })();
-
 
 // Make frontend failures visible in the studio status area.
 window.addEventListener("unhandledrejection", event => {
