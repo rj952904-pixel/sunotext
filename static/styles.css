@@ -137,3 +137,18 @@ footer{border-top-color:rgba(153,187,219,.13)}
 #line-pause{width:100%;margin:12px 0;accent-color:#ff9b72}
 .voiceover-actions{display:flex;flex-direction:column;gap:5px}
 .voiceover-actions .field-hint{line-height:1.5}
+
+/* Emotion and expression studio */
+.emotion-tools{
+  margin-top:22px;padding:17px 18px;border:1px solid rgba(149,177,205,.16);
+  border-radius:13px;background:linear-gradient(145deg,rgba(7,13,21,.48),rgba(21,29,41,.5));
+}
+.emotion-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.emotion-field{display:block;min-width:0}
+.emotion-range-label{display:flex;justify-content:space-between;align-items:center}
+.emotion-range-label output{color:var(--accent2);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+#emotion-intensity{width:100%;margin:13px 0;accent-color:#ff9b72}
+.emphasis-field{margin-top:16px}
+.emphasis-field input{width:100%;padding:12px 13px;border:1px solid rgba(149,177,205,.19);border-radius:9px;background:rgba(5,9,15,.58);color:#f3f5f8;font:inherit;font-size:12px}
+.emotion-tools .field-hint{display:block;margin-top:9px;line-height:1.5}
+@media(max-width:560px){.emotion-grid{grid-template-columns:1fr;gap:13px}}
