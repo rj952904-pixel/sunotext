@@ -290,3 +290,15 @@ footer{border-top-color:rgba(153,187,219,.13)}
 #dialogue-progress{min-height:24px;margin:8px 0;color:#aab6c5;line-height:1.5;overflow-wrap:anywhere}
 #dialogue-preview{display:block;width:100%;margin-top:10px}
 @media(max-width:520px){.dialogue-studio{padding:14px}.dialogue-speakers{grid-template-columns:1fr}}
+
+/* AI writing studio */
+.ai-writer{margin:28px 0;padding:20px;border:1px solid rgba(255,164,125,.23);border-radius:16px;background:linear-gradient(145deg,rgba(36,30,34,.62),rgba(10,17,26,.78));}
+.writer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0;}
+.writer-grid label{display:grid;gap:7px;color:#dce5ef;font-size:11px;font-weight:700;}
+.writer-grid select{width:100%;min-width:0;padding:12px;border:1px solid rgba(149,177,205,.2);border-radius:9px;background:#0b111a;color:#f3f6fb;}
+.writer-actions{display:flex;flex-wrap:wrap;gap:9px;margin:12px 0;}
+.ai-writer textarea{width:100%;box-sizing:border-box;margin:8px 0 4px;}
+.ai-writer .field-label{display:block;margin-top:14px;}
+.ai-writer [data-type="error"]{color:#ffad9b;}
+.ai-writer [data-type="success"]{color:#9be0b5;}
+@media(max-width:560px){.ai-writer{padding:15px}.writer-grid{grid-template-columns:1fr}.writer-actions button{flex:1 1 100%;}}
