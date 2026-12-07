@@ -107,3 +107,19 @@ footer{border-top-color:rgba(153,187,219,.13)}
 @media(prefers-reduced-motion:reduce){
  *,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
 }
+
+
+/* Advanced voice tuning controls */
+.voice-tuning{
+  padding:18px;
+  border:1px solid rgba(149,177,205,.16);
+  border-radius:13px;
+  background:linear-gradient(145deg,rgba(7,13,21,.48),rgba(21,29,41,.5));
+}
+.tuning-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.tuning-control{display:block;min-width:0}
+.tuning-control>span{display:flex;justify-content:space-between;gap:8px;color:#e9edf4;font-size:11px;font-weight:700}
+.tuning-control output{color:var(--accent2);font-variant-numeric:tabular-nums}
+.tuning-control input[type=range]{width:100%;margin:15px 0 5px;accent-color:#ff9b72;cursor:pointer}
+.tuning-control small{display:block;color:#8290a3;font-size:9px}
+@media(max-width:560px){.tuning-grid{grid-template-columns:1fr;gap:13px}.tuning-control input[type=range]{margin:9px 0 3px}}
