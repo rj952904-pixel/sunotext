@@ -135,6 +135,10 @@ async function speakWithDevice(text, preview) {
   });
 }
 document.getElementById("provider").addEventListener("change", () => {
+  voiceSelect.innerHTML = '<option value="">Loading voices…</option>';
+  voiceSelect.value = "";
+  voiceSelect.disabled = true;
+  document.getElementById("preview-player").classList.add("hidden");
   const mode = document.getElementById("provider").value;
   if (mode === "browser") loadBrowserVoices();
   else if (mode === "edge") loadEdgeVoices();
@@ -183,6 +187,10 @@ async function loadEdgeVoices() {
 
 async function previewGeneratedVoice() {
   const mode = document.getElementById("provider").value;
+  if (mode === "elevenlabs" && /-Neural$/.test(voiceSelect.value)) {
+    showStatus("That is a Free MP3 Studio voice. Switch the provider to Free MP3 Studio · Neural voices.", "error");
+    return;
+  }
   const endpoint = mode === "edge" ? "/api/generate-free" : "/api/generate";
   try {
     const response = await fetch(endpoint, {method:"POST", headers:{"Content-Type":"application/json"},
@@ -246,6 +254,10 @@ generateBtn.addEventListener("click", async () => {
   result.classList.add("hidden");
 
   try {
+    const selectedProvider = document.getElementById("provider").value;
+    if (selectedProvider === "elevenlabs" && /-Neural$/.test(voiceSelect.value)) {
+      throw new Error("This is a Free MP3 Studio voice. Switch the provider to Free MP3 Studio · Neural voices.");
+    }
     if (browserMode) {
       await speakWithDevice(text, false);
       result.querySelector(".section-kicker").textContent = "FREE DEVICE SPEECH";
@@ -256,7 +268,8 @@ generateBtn.addEventListener("click", async () => {
       result.scrollIntoView({behavior: "smooth", block: "nearest"});
       return;
     }
-    const endpoint = provider === "edge" ? "/api/generate-free" : "/api/generate";
+    const selectedProvider = document.getElementById("provider").value;
+    const endpoint = selectedProvider === "edge" ? "/api/generate-free" : "/api/generate";
     const response = await fetch(endpoint, {
       method: "POST",
       headers: {"Content-Type": "application/json"},
