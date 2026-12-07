@@ -178,4 +178,5 @@ generateBtn.addEventListener("click", async () => {
   }
 });
 
-loadVoices();
+if (document.getElementById("provider").value === "browser") loadBrowserVoices();
+else loadVoices();
