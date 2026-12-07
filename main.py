@@ -242,6 +242,112 @@ async def generate(payload: SpeechRequest, request: Request):
     )
 
 
+# AI Shayari & Script Writer — Gemini API stays server-side.
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent"
+
+
+class WriterRequest(BaseModel):
+    content_type: str = Field(default="shayari", pattern="^(shayari|reel|story|caption)$")
+    language: str = Field(default="Hindi", pattern="^(Hindi|Marathi|English|Hinglish)$")
+    mood: str = Field(default="Romantic", max_length=40)
+    length: str = Field(default="Medium", pattern="^(Short|Medium|Long)$")
+    topic: str = Field(min_length=2, max_length=500)
+
+
+@app.get("/api/writer-status")
+async def writer_status():
+    return {
+        "configured": bool(GEMINI_API_KEY),
+        "provider": "Gemini" if GEMINI_API_KEY else None,
+        "model": GEMINI_MODEL if GEMINI_API_KEY else None,
+    }
+
+
+@app.post("/api/write")
+async def write_content(payload: WriterRequest, request: Request):
+    enforce_rate_limit(request.client.host if request.client else "unknown")
+    if not GEMINI_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="AI Writer is not configured yet. Add GEMINI_API_KEY in Render Environment settings and redeploy.",
+        )
+
+    formats = {
+        "shayari": "original shayari/poetry with natural rhythm and memorable lines",
+        "reel": "an engaging short-form Instagram Reel voiceover script with a strong opening hook",
+        "story": "an original short story with a clear beginning, emotional development and satisfying ending",
+        "caption": "a concise, engaging social-media caption",
+    }
+    length_guidance = {
+        "Short": "Keep it brief: about 2–4 lines or 40–70 words.",
+        "Medium": "Create a balanced draft: about 6–10 lines or 80–140 words.",
+        "Long": "Create a developed draft: about 12–18 lines or 150–230 words.",
+    }
+    prompt = (
+        "You are the creative writing assistant inside SunoText, a voiceover and creator studio. "
+        "Create original content; do not copy famous poems, song lyrics, or copyrighted passages. "
+        "Write in the requested language and script: Hindi in Devanagari, Marathi in Devanagari, "
+        "English in English, and Hinglish in natural Roman Hindi. "
+        "Avoid clichés where possible, keep the wording natural for spoken narration, and use line breaks "
+        "that make the result easy to read aloud. Return only the finished draft, with no title, explanation, "
+        "markdown fences, or commentary unless a title is naturally part of the requested format.\n\n"
+        f"Content type: {formats[payload.content_type]}\n"
+        f"Language: {payload.language}\n"
+        f"Mood: {payload.mood}\n"
+        f"Length: {length_guidance[payload.length]}\n"
+        f"User's idea: {payload.topic.strip()}"
+    )
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"maxOutputTokens": 1200},
+    }
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+            response = await client.post(
+                GEMINI_URL,
+                headers={"x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json"},
+                json=body,
+            )
+    except httpx.TimeoutException as exc:
+        logger.warning("Gemini writer request timed out")
+        raise HTTPException(status_code=504, detail="AI writing took too long. Please try again.") from exc
+    except httpx.HTTPError as exc:
+        logger.exception("Could not connect to Gemini")
+        raise HTTPException(status_code=502, detail="Could not connect to the AI writing service. Please try again.") from exc
+
+    if response.status_code >= 400:
+        logger.warning("Gemini writer API returned HTTP %s", response.status_code)
+        if response.status_code in (401, 403):
+            message, code = "Gemini rejected the configured API key or the key lacks access. Check GEMINI_API_KEY in Render.", 502
+        elif response.status_code == 429:
+            message, code = "Gemini usage limit reached. Check your Google AI Studio quota or try again later.", 429
+        elif response.status_code == 400:
+            message, code = "Gemini could not process this writing request. Try a simpler topic.", 400
+        elif response.status_code >= 500:
+            message, code = "Gemini is temporarily unavailable. Please try again shortly.", 502
+        else:
+            message, code = "The AI writing service returned an error. Please try again.", 502
+        raise HTTPException(status_code=code, detail=message)
+
+    try:
+        data = response.json()
+        parts = data["candidates"][0]["content"]["parts"]
+        generated_text = "\n".join(
+            part.get("text", "").strip()
+            for part in parts
+            if isinstance(part, dict) and part.get("text", "").strip()
+        ).strip()
+    except (KeyError, IndexError, TypeError, ValueError):
+        generated_text = ""
+
+    if not generated_text:
+        logger.warning("Gemini returned no usable writer text")
+        raise HTTPException(status_code=502, detail="The AI service returned an empty draft. Please try again.")
+    return {"text": generated_text, "provider": "Gemini", "model": GEMINI_MODEL}
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main:app", host="0.0.0.0", port=int(os.getenv("PORT", "10000")))
