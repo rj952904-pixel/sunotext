@@ -152,3 +152,44 @@ footer{border-top-color:rgba(153,187,219,.13)}
 .emphasis-field input{width:100%;padding:12px 13px;border:1px solid rgba(149,177,205,.19);border-radius:9px;background:rgba(5,9,15,.58);color:#f3f5f8;font:inherit;font-size:12px}
 .emotion-tools .field-hint{display:block;margin-top:9px;line-height:1.5}
 @media(max-width:560px){.emotion-grid{grid-template-columns:1fr;gap:13px}}
+
+
+/* Local script library */
+.script-library{
+  margin-top:22px;padding:18px;border:1px solid rgba(149,177,205,.16);
+  border-radius:13px;background:linear-gradient(145deg,rgba(7,13,21,.48),rgba(21,29,41,.5));
+}
+.library-heading .field-label{margin-bottom:4px}
+.library-heading .field-hint{margin:0 0 13px}
+.library-save-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+.library-save-row input{
+  min-width:0;width:100%;padding:11px 12px;border:1px solid rgba(149,177,205,.2);
+  border-radius:8px;background:rgba(5,9,15,.58);color:var(--text);font:12px "DM Sans",sans-serif;
+}
+.library-button{
+  padding:9px 11px;border:1px solid rgba(149,177,205,.22);border-radius:8px;
+  background:rgba(9,15,24,.8);color:#dce4ef;font:11px "DM Sans",sans-serif;cursor:pointer;
+}
+.library-button:hover{border-color:rgba(255,159,123,.65);color:#fff}
+.library-button.primary{background:linear-gradient(110deg,#ff916f,#ffc09a);border-color:transparent;color:#261512;font-weight:700}
+.library-button.danger{color:#ffb0a1}
+.saved-scripts{display:grid;gap:8px;margin-top:13px}
+.saved-script{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 11px;border:1px solid rgba(149,177,205,.13);border-radius:9px;background:rgba(5,9,15,.38);
+}
+.saved-script.current{border-color:rgba(255,159,123,.5)}
+.saved-script-info{display:grid;gap:4px;min-width:0}
+.saved-script-info strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#edf2f8}
+.saved-script-info small,.library-empty,.library-footnote{color:#8492a5;font-size:9px}
+.saved-script-actions{display:flex;gap:6px;flex-shrink:0}
+.library-empty{margin:0;padding:12px;text-align:center;border:1px dashed rgba(149,177,205,.18);border-radius:8px}
+.library-footnote{line-height:1.5;margin:11px 0 0}
+@media(max-width:560px){
+  .script-library{padding:14px}
+  .library-save-row{grid-template-columns:1fr 1fr}
+  .library-save-row input{grid-column:1/-1}
+  .saved-script{align-items:flex-start;flex-direction:column}
+  .saved-script-actions{width:100%}
+  .saved-script-actions .library-button{flex:1}
+}
