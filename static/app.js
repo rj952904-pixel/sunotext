@@ -41,6 +41,56 @@ async function readError(response) {
   return payload.detail || `Request failed (${response.status}). Please try again.`;
 }
 
+function loadBrowserVoices() {
+  const select = document.getElementById("voice");
+  const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+  select.innerHTML = "";
+  voices.forEach(voice => {
+    const option = document.createElement("option");
+    option.value = voice.name;
+    option.textContent = voice.name + " · " + voice.lang;
+    select.appendChild(option);
+  });
+  select.disabled = !voices.length;
+  document.getElementById("voice-hint").textContent = voices.length
+    ? voices.length + " free device voices available"
+    : "No device voices found. Check your phone's text-to-speech settings.";
+  document.getElementById("preview-voice").disabled = !voices.length;
+}
+function speakWithDevice(text, preview) {
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+    throw new Error("This browser does not support device speech. Try Chrome.");
+  }
+  const voices = window.speechSynthesis.getVoices();
+  const voice = voices.find(v => v.name === voiceSelect.value);
+  const utterance = new SpeechSynthesisUtterance(text);
+  if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
+  const language = document.getElementById("language").value;
+  const languageMap = {"English":"en-US","Hindi":"hi-IN","Marathi":"mr-IN","Spanish":"es-ES","French":"fr-FR","German":"de-DE"};
+  if (!voice && languageMap[language]) utterance.lang = languageMap[language];
+  utterance.rate = selectedPreset === "storytelling" ? 0.92 : selectedPreset === "calm" ? 0.88 : 1;
+  utterance.pitch = selectedPreset === "romantic" ? 1.08 : 1;
+  utterance.onstart = () => showStatus(preview ? "Playing device voice preview…" : "Speaking with your free device voice…", "success");
+  utterance.onend = () => showStatus(preview ? "Preview finished." : "Speech finished. Device mode plays audio but cannot download an MP3.", "success");
+  utterance.onerror = e => showStatus("Device speech error: " + e.error, "error");
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utterance);
+}
+document.getElementById("provider").addEventListener("change", () => {
+  if (document.getElementById("provider").value === "browser") loadBrowserVoices();
+  else loadVoices();
+});
+document.getElementById("preview-voice").addEventListener("click", () => {
+  if (document.getElementById("provider").value === "browser") {
+    try { speakWithDevice("Hello! This is a preview of your selected voice.", true); }
+    catch (e) { showStatus(e.message, "error"); }
+  }
+});
+if (window.speechSynthesis) {
+  loadBrowserVoices();
+  window.speechSynthesis.addEventListener("voiceschanged", loadBrowserVoices);
+}
+
 async function loadVoices() {
   voiceHint.textContent = "Loading your voice library…";
   try {
@@ -75,7 +125,8 @@ generateBtn.addEventListener("click", async () => {
     scriptBox.focus();
     return;
   }
-  if (!voiceSelect.value) {
+  const browserMode = document.getElementById("provider").value === "browser";
+  if (!browserMode && !voiceSelect.value) {
     showStatus("Choose an available AI voice before generating.", "error");
     return;
   }
@@ -87,6 +138,16 @@ generateBtn.addEventListener("click", async () => {
   result.classList.add("hidden");
 
   try {
+    if (browserMode) {
+      speakWithDevice(text, false);
+      result.querySelector(".section-kicker").textContent = "FREE DEVICE SPEECH";
+      result.querySelector("h3").textContent = "Your speech is playing";
+      player.classList.add("hidden");
+      downloadBtn.classList.add("hidden");
+      result.classList.remove("hidden");
+      result.scrollIntoView({behavior: "smooth", block: "nearest"});
+      return;
+    }
     const response = await fetch("/api/generate", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
