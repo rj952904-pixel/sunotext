@@ -193,3 +193,24 @@ footer{border-top-color:rgba(153,187,219,.13)}
   .saved-script-actions{width:100%}
   .saved-script-actions .library-button{flex:1}
 }
+
+
+/* SunoText local MP3 library */
+.audio-library{
+  margin-top:22px;padding:18px;border:1px solid rgba(149,177,205,.16);
+  border-radius:13px;background:linear-gradient(145deg,rgba(7,13,21,.48),rgba(21,29,41,.5));
+}
+.audio-library-list{display:grid;gap:9px;margin-top:13px}
+.audio-library-item{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px;border:1px solid rgba(149,177,205,.13);border-radius:9px;
+  background:rgba(5,9,15,.48);
+}
+.audio-library-info{display:grid;gap:5px;min-width:0}
+.audio-library-info strong{font-size:11px;overflow-wrap:anywhere}
+.audio-library-info small{font-size:9px;color:#8391a3}
+.audio-library-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:560px){
+ .audio-library-item{align-items:flex-start;flex-direction:column}
+ .audio-library-actions{justify-content:flex-start}
+}
