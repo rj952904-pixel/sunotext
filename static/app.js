@@ -738,97 +738,57 @@ document.getElementById("language").addEventListener("change", () => {
 })();
 
 
-// SunoText SRT subtitle maker: line-based estimated timings, editable by settings.
+// SunoText SRT subtitle maker: smart line splitting and configurable timing.
 (() => {
-  const $=id=>document.getElementById(id);
-  const preview=$("preview-srt"),download=$("download-srt"),make=$("preview-srt");
-  if(!preview||!download||!make)return;
-  let latest="";
-  function timestamp(seconds){
-    const ms=Math.max(0,Math.round(seconds*1000));
-    const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000),r=ms%1000;
-    return [h,m,s].map(v=>String(v).padStart(2,"0")).join(":")+","+String(r).padStart(3,"0");
-  }
-  function build(){
-    const script=document.getElementById("script").value||"";
-    const lines=script.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
-    if(!lines.length)throw new Error("Add your script above before creating subtitles.");
-    const duration=Number($("subtitle-line-duration").value);
-    const gap=Number($("subtitle-gap").value);
-    const offset=Number($("subtitle-offset").value);
-    if(!Number.isFinite(duration)||duration<0.5||duration>30)throw new Error("Line duration must be between 0.5 and 30 seconds.");
-    if(!Number.isFinite(gap)||gap<0||gap>5||!Number.isFinite(offset)||offset<0)throw new Error("Enter valid gap and start offset values.");
-    latest=lines.map((line,index)=>{
-      const start=offset+index*(duration+gap),end=start+duration;
-      return (index+1)+"\n"+timestamp(start)+" --> "+timestamp(end)+"\n"+line;
-    }).join("\n\n")+"\n";
-    preview.textContent=latest;download.disabled=false;
-  }
-  make.addEventListener("click",()=>{
-    try{build();if(typeof showStatus==="function")showStatus("Subtitle preview created. Check timing before publishing.","success");}
-    catch(error){preview.textContent=error.message;download.disabled=true;}
-  });
-  download.addEventListener("click",()=>{
-    if(!latest)return;
-    const blob=new Blob(["\uFEFF"+latest],{type:"text/plain;charset=utf-8"});
-    const url=URL.createObjectURL(blob),link=document.createElement("a");
-    link.href=url;link.download="sunotext-subtitles.srt";document.body.append(link);link.click();link.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),1500);
-  });
+ const $=id=>document.getElementById(id),preview=$("subtitle-preview"),download=$("download-srt"),make=$("preview-srt");
+ if(!preview||!download||!make)return;let latest="";
+ const stamp=seconds=>{const ms=Math.max(0,Math.round(seconds*1000)),h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000),r=ms%1000;return [h,m,s].map(v=>String(v).padStart(2,"0")).join(":")+","+String(r).padStart(3,"0");};
+ function wrapLine(text,max){const words=text.trim().split(/\s+/),out=[];let line="";words.forEach(word=>{if(word.length>max){if(line){out.push(line);line="";}for(let i=0;i<word.length;i+=max)out.push(word.slice(i,i+max));}else if(!line)line=word;else if((line+" "+word).length<=max)line+=" "+word;else{out.push(line);line=word;}});if(line)out.push(line);return out;}
+ function build(){
+  const raw=$("script").value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);if(!raw.length)throw Error("Add your script above before creating subtitles.");
+  const fixed=Number($("subtitle-line-duration").value),gap=Number($("subtitle-gap").value),offset=Number($("subtitle-offset").value),wpm=Number($("subtitle-wpm").value),max=Number($("subtitle-max-chars").value),mode=$("subtitle-timing-mode").value;
+  if(!Number.isFinite(fixed)||fixed<.5||fixed>30)throw Error("Caption duration must be 0.5–30 seconds.");
+  if(!Number.isFinite(gap)||gap<0||gap>5||!Number.isFinite(offset)||offset<0)throw Error("Enter a valid gap and start offset.");
+  if(!Number.isInteger(max)||max<15||max>100)throw Error("Maximum caption length must be 15–100 characters.");
+  if(mode==="reading"&&(!Number.isFinite(wpm)||wpm<60||wpm>300))throw Error("Reading speed must be 60–300 words per minute.");
+  const lines=raw.flatMap(line=>wrapLine(line,max));let cursor=offset;
+  latest=lines.map((line,i)=>{const duration=mode==="reading"?Math.max(1.2,line.split(/\s+/).length/wpm*60):fixed,start=cursor,end=start+duration;cursor=end+gap;return (i+1)+"\n"+stamp(start)+" --> "+stamp(end)+"\n"+line;}).join("\n\n")+"\n";
+  preview.textContent=latest;$("subtitle-summary").textContent=lines.length+" captions · estimated duration "+Math.max(0,cursor-offset-gap).toFixed(1)+" sec";download.disabled=false;
+ }
+ make.addEventListener("click",()=>{try{build();showStatus("Subtitle preview created. Timing is estimated; check it against your audio.","success");}catch(e){latest="";preview.textContent=e.message;$("subtitle-summary").textContent="Please correct the settings.";download.disabled=true;}});
+ ["subtitle-line-duration","subtitle-gap","subtitle-offset","subtitle-wpm","subtitle-max-chars","subtitle-timing-mode","script"].forEach(id=>{const el=$(id);if(el)el.addEventListener("input",()=>{latest="";download.disabled=true;});});
+ download.addEventListener("click",()=>{if(!latest)return;const blob=new Blob(["\uFEFF"+latest],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="sunotext-subtitles.srt";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);});
 })();
 
-
-// SunoText Reels Voiceover Studio: local two-track audio mix and WAV export.
+// SunoText Reels Voiceover Studio: two-track mixer with fades and normalization.
 (() => {
- const $=id=>document.getElementById(id);
- const voiceInput=$("reels-voice-file"),musicInput=$("reels-music-file"),mixButton=$("mix-reels-audio");
- if(!voiceInput||!musicInput||!mixButton)return;
- let voiceBlob=null,musicBlob=null,previewUrl=null;
- const AudioContext=window.AudioContext||window.webkitAudioContext;
- const status=(message,type="info")=>{const node=$("status");if(node){node.textContent=message;node.className="status "+type;}};
- function setLabel(id,blob,name){$(id).textContent=blob?(name+" · "+(blob.size/1024/1024).toFixed(2)+" MB"):"No audio selected.";mixButton.disabled=!(voiceBlob&&musicBlob);}
- voiceInput.addEventListener("change",()=>{voiceBlob=voiceInput.files&&voiceInput.files[0]||null;setLabel("reels-voice-name",voiceBlob,voiceBlob&&voiceBlob.name||"Voiceover");});
- musicInput.addEventListener("change",()=>{musicBlob=musicInput.files&&musicInput.files[0]||null;setLabel("reels-music-name",musicBlob,musicBlob&&musicBlob.name||"Music");});
- $("use-latest-voice").addEventListener("click",async()=>{
-  const player=$("audio-player");if(!player||!player.src){status("Generate a voiceover first, or import an audio file.","error");return;}
-  try{const response=await fetch(player.src);if(!response.ok)throw new Error("Could not read the latest generated audio.");voiceBlob=await response.blob();setLabel("reels-voice-name",voiceBlob,"Latest generated voice");status("Latest generated voice added to Reels Studio.","success");}
-  catch(error){status(error.message,"error");}
- });
+ const $=id=>document.getElementById(id),voiceInput=$("reels-voice-file"),musicInput=$("reels-music-file"),button=$("mix-reels-audio");
+ if(!voiceInput||!musicInput||!button)return;let voiceBlob=null,musicBlob=null,previewUrl=null;
+ const AC=window.AudioContext||window.webkitAudioContext;
+ const status=(msg,type="info")=>{const el=$("status");if(el){el.textContent=msg;el.dataset.type=type;}};
+ function label(id,blob,name){$(id).textContent=blob?(name+" · "+(blob.size/1048576).toFixed(2)+" MB"):"No audio selected.";button.disabled=!(voiceBlob&&musicBlob);}
+ voiceInput.addEventListener("change",()=>{voiceBlob=voiceInput.files&&voiceInput.files[0]||null;label("reels-voice-name",voiceBlob,voiceBlob&&voiceBlob.name||"Voiceover");});
+ musicInput.addEventListener("change",()=>{musicBlob=musicInput.files&&musicInput.files[0]||null;label("reels-music-name",musicBlob,musicBlob&&musicBlob.name||"Music");});
+ $("use-latest-voice").addEventListener("click",async()=>{const player=$("audio-player");if(!player||!player.src){status("Generate a voiceover first, or import an audio file.","error");return;}try{const response=await fetch(player.src);if(!response.ok)throw Error("Could not read the latest generated audio.");voiceBlob=await response.blob();label("reels-voice-name",voiceBlob,"Latest generated voice");status("Latest generated voice added.","success");}catch(e){status(e.message,"error");}});
  $("reels-voice-volume").addEventListener("input",e=>$("reels-voice-volume-label").textContent=e.target.value+"%");
  $("reels-music-volume").addEventListener("input",e=>$("reels-music-volume-label").textContent=e.target.value+"%");
- mixButton.addEventListener("click",async()=>{
-  if(!voiceBlob||!musicBlob)return;if(!AudioContext){status("Audio mixing is not supported in this browser.","error");return;}
-  mixButton.disabled=true;mixButton.textContent="Mixing audio…";const context=new AudioContext();
+ button.addEventListener("click",async()=>{
+  if(!voiceBlob||!musicBlob)return;if(!AC){status("Audio mixing is not supported in this browser.","error");return;}
+  button.disabled=true;button.textContent="Mixing…";const ctx=new AC();
   try{
-   const pair=await Promise.all([voiceBlob.arrayBuffer().then(b=>context.decodeAudioData(b.slice(0))),musicBlob.arrayBuffer().then(b=>context.decodeAudioData(b.slice(0)))]);
-   const voice=pair[0],music=pair[1],sampleRate=Math.max(voice.sampleRate,music.sampleRate),duration=voice.duration,frames=Math.ceil(duration*sampleRate);
-   const voiceGain=Number($("reels-voice-volume").value)/100,musicGain=Number($("reels-music-volume").value)/100,fade=Number($("reels-music-fade").value);
-   if(!Number.isFinite(fade)||fade<0||fade>60)throw new Error("Music fade-out must be between 0 and 60 seconds.");
-   const output=[new Float32Array(frames),new Float32Array(frames)];
-   const voiceChannels=[voice.getChannelData(0),voice.getChannelData(Math.min(1,voice.numberOfChannels-1))];
-   const musicChannels=[music.getChannelData(0),music.getChannelData(Math.min(1,music.numberOfChannels-1))];
-   function sampleAt(data,time,rate){const p=time*rate,lo=Math.floor(p),hi=Math.min(data.length-1,lo+1);if(lo<0||lo>=data.length)return 0;const f=p-lo;return data[lo]*(1-f)+data[hi]*f;}
-   for(let i=0;i<frames;i++){
-    const t=i/sampleRate;let musicFade=1;if(fade>0&&t>duration-fade)musicFade=Math.max(0,(duration-t)/fade);
-    for(let channel=0;channel<2;channel++){
-     const a=sampleAt(voiceChannels[channel],t,voice.sampleRate)*voiceGain;
-     const b=sampleAt(musicChannels[channel],t%music.duration,music.sampleRate)*musicGain*musicFade;
-     output[channel][i]=Math.max(-1,Math.min(1,a+b));
-    }
-   }
-   const wav=encodeWav(output,sampleRate),url=URL.createObjectURL(wav),link=document.createElement("a");
-   link.href=url;link.download="sunotext-reels-mix.wav";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2500);
-   if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(wav);$("reels-mix-preview").src=previewUrl;
-   status("Reels audio mix exported as WAV. Preview it before using it in your video.","success");
-  }catch(error){status("Could not mix these files: "+error.message,"error");}
-  finally{await context.close();mixButton.disabled=!(voiceBlob&&musicBlob);mixButton.textContent="Mix and export WAV";}
+   const [v,m]=await Promise.all([voiceBlob.arrayBuffer().then(x=>ctx.decodeAudioData(x.slice(0))),musicBlob.arrayBuffer().then(x=>ctx.decodeAudioData(x.slice(0)))]);
+   const rate=Math.max(v.sampleRate,m.sampleRate),duration=v.duration,frames=Math.ceil(duration*rate);
+   const vg=Number($("reels-voice-volume").value)/100,mg=Number($("reels-music-volume").value)/100;
+   const vi=Number($("reels-voice-fade-in").value),vo=Number($("reels-voice-fade-out").value),mi=Number($("reels-music-fade-in").value),mo=Number($("reels-music-fade").value),offset=Number($("reels-music-offset").value);
+   if(![vg,mg,vi,vo,mi,mo,offset].every(Number.isFinite)||vg<0||vg>2||mg<0||mg>1||vi<0||vi>30||vo<0||vo>30||mi<0||mi>60||mo<0||mo>60||offset<0)throw Error("Check volume, fade and offset values.");
+   const out=[new Float32Array(frames),new Float32Array(frames)],vc=[v.getChannelData(0),v.getChannelData(Math.min(1,v.numberOfChannels-1))],mc=[m.getChannelData(0),m.getChannelData(Math.min(1,m.numberOfChannels-1))];
+   const sample=(data,t,sr)=>{const p=t*sr,lo=Math.floor(p),hi=Math.min(data.length-1,lo+1);if(lo<0||lo>=data.length)return 0;const f=p-lo;return data[lo]*(1-f)+data[hi]*f;};
+   for(let i=0;i<frames;i++){const t=i/rate,vf=(vi?Math.min(1,t/vi):1)*(vo?Math.min(1,Math.max(0,(duration-t)/vo)):1),mt=(t+offset)%m.duration,mf=(mi?Math.min(1,t/mi):1)*(mo?Math.min(1,Math.max(0,(duration-t)/mo)):1);for(let ch=0;ch<2;ch++)out[ch][i]=sample(vc[ch],t,v.sampleRate)*vg*vf+sample(mc[ch],mt,m.sampleRate)*mg*mf;}
+   if($("reels-normalize").checked){let peak=0;for(let ch=0;ch<2;ch++)for(let i=0;i<frames;i++)peak=Math.max(peak,Math.abs(out[ch][i]));if(peak>0){const scale=.95/peak;for(let ch=0;ch<2;ch++)for(let i=0;i<frames;i++)out[ch][i]*=scale;}}
+   const wav=encodeWav(out,rate),url=URL.createObjectURL(wav),link=document.createElement("a");link.href=url;link.download="sunotext-reels-mix.wav";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);
+   if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(wav);$("reels-mix-preview").src=previewUrl;status("Reels mix exported as WAV. Preview it before publishing.","success");
+  }catch(e){status("Could not mix audio: "+e.message,"error");}
+  finally{await ctx.close();button.disabled=!(voiceBlob&&musicBlob);button.textContent="Mix and export WAV";}
  });
- function encodeWav(channels,sampleRate){
-  const frames=channels[0].length,n=channels.length,bytes=frames*n*2,buffer=new ArrayBuffer(44+bytes),view=new DataView(buffer);
-  const write=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i));};
-  write(0,"RIFF");view.setUint32(4,36+bytes,true);write(8,"WAVE");write(12,"fmt ");view.setUint32(16,16,true);view.setUint16(20,1,true);
-  view.setUint16(22,n,true);view.setUint32(24,sampleRate,true);view.setUint32(28,sampleRate*n*2,true);view.setUint16(32,n*2,true);view.setUint16(34,16,true);write(36,"data");view.setUint32(40,bytes,true);
-  let offset=44;for(let i=0;i<frames;i++)for(let c=0;c<n;c++){const v=Math.max(-1,Math.min(1,channels[c][i]));view.setInt16(offset,v<0?v*32768:v*32767,true);offset+=2;}
-  return new Blob([buffer],{type:"audio/wav"});
- }
+ function encodeWav(channels,sr){const frames=channels[0].length,n=channels.length,bytes=frames*n*2,buffer=new ArrayBuffer(44+bytes),view=new DataView(buffer),write=(o,s)=>{for(let i=0;i<s.length;i++)view.setUint8(o+i,s.charCodeAt(i));};write(0,"RIFF");view.setUint32(4,36+bytes,true);write(8,"WAVE");write(12,"fmt ");view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,n,true);view.setUint32(24,sr,true);view.setUint32(28,sr*n*2,true);view.setUint16(32,n*2,true);view.setUint16(34,16,true);write(36,"data");view.setUint32(40,bytes,true);let o=44;for(let i=0;i<frames;i++)for(let ch=0;ch<n;ch++){const x=Math.max(-1,Math.min(1,channels[ch][i]));view.setInt16(o,x<0?x*32768:x*32767,true);o+=2;}return new Blob([buffer],{type:"audio/wav"});}
 })();
