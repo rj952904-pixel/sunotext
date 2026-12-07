@@ -164,6 +164,21 @@
         <button id="export-edited-audio" class="library-button primary" type="button" disabled>Export edited WAV</button>
         <p class="field-hint">Editing runs locally in your browser. Export creates a WAV file; the original audio is not modified. MP3 export and multitrack mixing are planned separately.</p>
       </section>
+      <section class="subtitle-studio" aria-labelledby="subtitle-title">
+        <div class="field-label" id="subtitle-title">Subtitle & SRT maker <span class="optional">REELS / SHORTS CAPTIONS</span></div>
+        <p class="field-hint">Create a subtitle file from your script. Each non-empty line becomes a caption with editable timing.</p>
+        <div class="subtitle-settings">
+          <label>Seconds per line<input id="subtitle-line-duration" type="number" min="0.5" max="30" step="0.5" value="3"></label>
+          <label>Gap between lines (sec)<input id="subtitle-gap" type="number" min="0" max="5" step="0.1" value="0.2"></label>
+          <label>Start offset (sec)<input id="subtitle-offset" type="number" min="0" max="3600" step="0.1" value="0"></label>
+        </div>
+        <div class="subtitle-actions">
+          <button id="preview-srt" class="library-button" type="button">Preview subtitles</button>
+          <button id="download-srt" class="library-button primary" type="button" disabled>Download SRT</button>
+        </div>
+        <pre id="subtitle-preview" class="subtitle-preview" aria-live="polite">Your subtitle preview will appear here.</pre>
+        <p class="field-hint">Timing is estimated per line, not automatically aligned to spoken words. Review the SRT against your final audio before publishing.</p>
+      </section>
       <button class="generate-btn" id="generate-btn" type="button"><span>✦</span> Generate speech <span class="arrow">↗</span></button>
       <p class="secure-note"><span>⌑</span> Your text is processed securely and is not stored by SunoText.</p>
       <div id="status" class="status" role="status" aria-live="polite"></div>
