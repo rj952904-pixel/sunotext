@@ -242,10 +242,10 @@ async def generate(payload: SpeechRequest, request: Request):
     )
 
 
-# AI Shayari & Script Writer — Gemini API stays server-side.
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent"
+# AI Shayari & Script Writer — OpenRouter free-model router.
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free").strip() or "openrouter/free"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 
 class WriterRequest(BaseModel):
@@ -259,19 +259,19 @@ class WriterRequest(BaseModel):
 @app.get("/api/writer-status")
 async def writer_status():
     return {
-        "configured": bool(GEMINI_API_KEY),
-        "provider": "Gemini" if GEMINI_API_KEY else None,
-        "model": GEMINI_MODEL if GEMINI_API_KEY else None,
+        "configured": bool(OPENROUTER_API_KEY),
+        "provider": "OpenRouter" if OPENROUTER_API_KEY else None,
+        "model": OPENROUTER_MODEL if OPENROUTER_API_KEY else None,
     }
 
 
 @app.post("/api/write")
 async def write_content(payload: WriterRequest, request: Request):
     enforce_rate_limit(request.client.host if request.client else "unknown")
-    if not GEMINI_API_KEY:
+    if not OPENROUTER_API_KEY:
         raise HTTPException(
             status_code=503,
-            detail="AI Writer is not configured yet. Add GEMINI_API_KEY in Render Environment settings and redeploy.",
+            detail="AI Writer is not connected yet. Create an OpenRouter API key and add it as OPENROUTER_API_KEY in Render Environment settings, then redeploy.",
         )
 
     formats = {
@@ -300,68 +300,69 @@ async def write_content(payload: WriterRequest, request: Request):
         f"User's idea: {payload.topic.strip()}"
     )
     body = {
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"maxOutputTokens": 1200},
+        "model": OPENROUTER_MODEL,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": 1200,
+        "temperature": 0.85,
+    }
+    headers = {
+        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://sunotext.onrender.com",
+        "X-Title": "SunoText",
     }
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            response = await client.post(
-                GEMINI_URL,
-                headers={"x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json"},
-                json=body,
-            )
+        async with httpx.AsyncClient(timeout=75) as client:
+            response = await client.post(OPENROUTER_URL, headers=headers, json=body)
     except httpx.TimeoutException as exc:
-        logger.warning("Gemini writer request timed out")
+        logger.warning("OpenRouter writer request timed out")
         raise HTTPException(status_code=504, detail="AI writing took too long. Please try again.") from exc
     except httpx.HTTPError as exc:
-        logger.exception("Could not connect to Gemini")
+        logger.exception("Could not connect to OpenRouter")
         raise HTTPException(status_code=502, detail="Could not connect to the AI writing service. Please try again.") from exc
 
     if response.status_code >= 400:
-        # Keep the provider's diagnostic message in server logs so we can
-        # distinguish invalid model, key, request, quota and project-access errors.
         try:
             provider_payload = response.json()
-            provider_error_data = provider_payload.get("error", {}) if isinstance(provider_payload, dict) else {}
-            provider_message = provider_error_data.get("message", "") if isinstance(provider_error_data, dict) else ""
-            provider_status = provider_error_data.get("status", "") if isinstance(provider_error_data, dict) else ""
-            provider_code = provider_error_data.get("code", response.status_code) if isinstance(provider_error_data, dict) else response.status_code
+            error_data = provider_payload.get("error", {}) if isinstance(provider_payload, dict) else {}
+            provider_message = error_data.get("message", "") if isinstance(error_data, dict) else ""
+            provider_code = error_data.get("code", response.status_code) if isinstance(error_data, dict) else response.status_code
         except (ValueError, TypeError):
-            provider_message, provider_status, provider_code = "", "", response.status_code
-        safe_provider_message = str(provider_message).replace("\\n", " ")[:500]
+            provider_message, provider_code = "", response.status_code
+        safe_message = str(provider_message).replace("\\n", " ")[:400]
         logger.warning(
-            "Gemini writer API error http=%s provider_code=%s provider_status=%s message=%s",
-            response.status_code, provider_code, provider_status, safe_provider_message or "(no message)"
+            "OpenRouter writer API error http=%s provider_code=%s message=%s",
+            response.status_code, provider_code, safe_message or "(no message)"
         )
         if response.status_code in (401, 403):
-            message, code = "Gemini rejected the configured API key or this project does not have access. Check the key and Google AI Studio project permissions.", 502
+            detail, code = "OpenRouter rejected the API key. Check that OPENROUTER_API_KEY is active and correctly saved in Render.", 502
         elif response.status_code == 429:
-            message, code = "Gemini usage limit reached. Check your Google AI Studio quota or try again later.", 429
-        elif response.status_code == 400:
-            message, code = "Gemini rejected the request. Provider says: " + (safe_provider_message or "No diagnostic message was returned."), 502
-        elif response.status_code == 404:
-            message, code = "The configured Gemini model was not found or is unavailable: " + (safe_provider_message or GEMINI_MODEL), 502
-        elif response.status_code >= 500:
-            message, code = "Gemini is temporarily unavailable. Please try again shortly. " + safe_provider_message, 502
+            detail, code = "OpenRouter free-model limit reached or no free capacity is available. Please wait and try again later.", 429
+        elif response.status_code == 402:
+            detail, code = "OpenRouter reports that this request needs credits. Check that the selected model is a free model.", 502
         else:
-            message, code = "The AI writing service returned an error. " + safe_provider_message, 502
-        raise HTTPException(status_code=code, detail=message)
+            detail, code = "OpenRouter could not complete the writing request. " + (safe_message or "Please try again."), 502
+        raise HTTPException(status_code=code, detail=detail)
 
     try:
         data = response.json()
-        parts = data["candidates"][0]["content"]["parts"]
-        generated_text = "\n".join(
-            part.get("text", "").strip()
-            for part in parts
-            if isinstance(part, dict) and part.get("text", "").strip()
-        ).strip()
+        choice = data["choices"][0]
+        message = choice.get("message", {})
+        generated_text = message.get("content", "")
+        if isinstance(generated_text, list):
+            generated_text = "\n".join(
+                item.get("text", "") for item in generated_text
+                if isinstance(item, dict) and item.get("type") == "text"
+            )
+        generated_text = generated_text.strip() if isinstance(generated_text, str) else ""
+        actual_model = data.get("model") or OPENROUTER_MODEL
     except (KeyError, IndexError, TypeError, ValueError):
-        generated_text = ""
+        generated_text, actual_model = "", OPENROUTER_MODEL
 
     if not generated_text:
-        logger.warning("Gemini returned no usable writer text")
+        logger.warning("OpenRouter returned no usable writer text")
         raise HTTPException(status_code=502, detail="The AI service returned an empty draft. Please try again.")
-    return {"text": generated_text, "provider": "Gemini", "model": GEMINI_MODEL}
+    return {"text": generated_text, "provider": "OpenRouter", "model": actual_model}
 
 
 if __name__ == "__main__":
