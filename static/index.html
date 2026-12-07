@@ -141,6 +141,15 @@
         </div>
         <label class="field-label" for="writer-topic">Your idea or topic</label>
         <textarea id="writer-topic" rows="3" maxlength="500" placeholder="Example: A person who still remembers their first love…"></textarea>
+        <div class="writer-idea-heading"><span class="field-hint">Quick ideas — tap one to fill your topic</span><button id="writer-random-idea" class="text-button" type="button">↻ Surprise me</button></div>
+        <div id="writer-ideas" class="writer-ideas" aria-label="Suggested writing ideas">
+          <button type="button" class="writer-idea" data-idea="A first love that remains unforgettable even after many years">First love</button>
+          <button type="button" class="writer-idea" data-idea="A person hiding their pain behind a smile">Hidden pain</button>
+          <button type="button" class="writer-idea" data-idea="Self-respect, confidence and never begging anyone to stay">Self-respect</button>
+          <button type="button" class="writer-idea" data-idea="A mother’s silent sacrifices and unconditional love">Mother’s love</button>
+          <button type="button" class="writer-idea" data-idea="A late-night conversation with someone you miss">Late-night feelings</button>
+          <button type="button" class="writer-idea" data-idea="Turning failure into courage and building a better future">Never give up</button>
+        </div>
         <div class="writer-actions">
           <button id="writer-generate" class="library-button primary" type="button">✦ Generate draft</button>
           <button id="writer-clear" class="library-button" type="button">Clear</button>
