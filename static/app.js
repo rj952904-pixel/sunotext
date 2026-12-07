@@ -736,3 +736,43 @@ document.getElementById("language").addEventListener("change", () => {
     return new Blob([buffer],{type:"audio/wav"});
   }
 })();
+
+
+// SunoText SRT subtitle maker: line-based estimated timings, editable by settings.
+(() => {
+  const $=id=>document.getElementById(id);
+  const preview=$("preview-srt"),download=$("download-srt"),make=$("preview-srt");
+  if(!preview||!download||!make)return;
+  let latest="";
+  function timestamp(seconds){
+    const ms=Math.max(0,Math.round(seconds*1000));
+    const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000),r=ms%1000;
+    return [h,m,s].map(v=>String(v).padStart(2,"0")).join(":")+","+String(r).padStart(3,"0");
+  }
+  function build(){
+    const script=document.getElementById("script").value||"";
+    const lines=script.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+    if(!lines.length)throw new Error("Add your script above before creating subtitles.");
+    const duration=Number($("subtitle-line-duration").value);
+    const gap=Number($("subtitle-gap").value);
+    const offset=Number($("subtitle-offset").value);
+    if(!Number.isFinite(duration)||duration<0.5||duration>30)throw new Error("Line duration must be between 0.5 and 30 seconds.");
+    if(!Number.isFinite(gap)||gap<0||gap>5||!Number.isFinite(offset)||offset<0)throw new Error("Enter valid gap and start offset values.");
+    latest=lines.map((line,index)=>{
+      const start=offset+index*(duration+gap),end=start+duration;
+      return (index+1)+"\n"+timestamp(start)+" --> "+timestamp(end)+"\n"+line;
+    }).join("\n\n")+"\n";
+    preview.textContent=latest;download.disabled=false;
+  }
+  make.addEventListener("click",()=>{
+    try{build();if(typeof showStatus==="function")showStatus("Subtitle preview created. Check timing before publishing.","success");}
+    catch(error){preview.textContent=error.message;download.disabled=true;}
+  });
+  download.addEventListener("click",()=>{
+    if(!latest)return;
+    const blob=new Blob(["\uFEFF"+latest],{type:"text/plain;charset=utf-8"});
+    const url=URL.createObjectURL(blob),link=document.createElement("a");
+    link.href=url;link.download="sunotext-subtitles.srt";document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+  });
+})();
