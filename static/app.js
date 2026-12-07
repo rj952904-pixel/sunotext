@@ -11,6 +11,44 @@ let selectedPreset = "natural";
 let audioUrl = null;
 let isGenerating = false;
 
+const tuning = {
+  speed: document.getElementById("speed-control"),
+  pitch: document.getElementById("pitch-control"),
+  volume: document.getElementById("volume-control")
+};
+function getTuning() {
+  return {
+    speed: Number(tuning.speed.value),
+    pitch: Number(tuning.pitch.value),
+    volume: Number(tuning.volume.value)
+  };
+}
+function updateTuningLabels() {
+  const value = getTuning();
+  document.getElementById("speed-value").textContent = value.speed.toFixed(2) + "×";
+  document.getElementById("pitch-value").textContent = value.pitch + " Hz";
+  document.getElementById("volume-value").textContent = value.volume + "%";
+  player.volume = value.volume / 100;
+  document.getElementById("preview-player").volume = value.volume / 100;
+  try { localStorage.setItem("sunotext-tuning", JSON.stringify(value)); } catch (_) {}
+  const provider = document.getElementById("provider").value;
+  document.getElementById("tuning-note").textContent = provider === "elevenlabs"
+    ? "Speed is applied to ElevenLabs. Pitch and generated-file volume are not supported by this provider; volume adjusts playback."
+    : provider === "browser"
+      ? "Speed, pitch and volume are applied to device speech. Device mode does not create MP3 downloads."
+      : "Speed, pitch and volume are applied to the generated MP3.";
+}
+try {
+  const saved = JSON.parse(localStorage.getItem("sunotext-tuning") || "null");
+  if (saved) {
+    if (Number.isFinite(saved.speed)) tuning.speed.value = Math.min(1.2, Math.max(0.7, saved.speed));
+    if (Number.isFinite(saved.pitch)) tuning.pitch.value = Math.min(20, Math.max(-20, saved.pitch));
+    if (Number.isFinite(saved.volume)) tuning.volume.value = Math.min(100, Math.max(0, saved.volume));
+  }
+} catch (_) {}
+Object.values(tuning).forEach(control => control.addEventListener("input", updateTuningLabels));
+updateTuningLabels();
+
 scriptBox.addEventListener("input", () => {
   count.textContent = scriptBox.value.length.toLocaleString() + " / 1,500";
 });
@@ -124,8 +162,12 @@ async function speakWithDevice(text, preview) {
   } else {
     utterance.lang = wantedLang;
   }
-  utterance.rate = selectedPreset === "storytelling" ? 0.92 : selectedPreset === "calm" ? 0.88 : 1;
-  utterance.pitch = selectedPreset === "romantic" ? 1.08 : 1;
+  const controls = getTuning();
+  const presetRate = selectedPreset === "storytelling" ? 0.92 : selectedPreset === "calm" ? 0.88 : 1;
+  const presetPitch = selectedPreset === "romantic" ? 1.08 : 1;
+  utterance.rate = Math.min(2, Math.max(0.1, presetRate * controls.speed));
+  utterance.pitch = Math.min(2, Math.max(0.1, presetPitch * (1 + controls.pitch / 100)));
+  utterance.volume = controls.volume / 100;
   return new Promise((resolve, reject) => {
     let started = false;
     utterance.onstart = () => {
@@ -153,6 +195,7 @@ async function speakWithDevice(text, preview) {
   });
 }
 document.getElementById("provider").addEventListener("change", () => {
+  updateTuningLabels();
   voiceSelect.innerHTML = '<option value="">Loading voices…</option>';
   voiceSelect.value = "";
   voiceSelect.disabled = true;
@@ -213,7 +256,7 @@ async function previewGeneratedVoice() {
   const endpoint = mode === "edge" ? "/api/generate-free" : "/api/generate";
   try {
     const response = await fetch(endpoint, {method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({text:"Hello! This is a preview of your selected voice.", voice_id:voiceSelect.value, preset:"natural"})});
+      body:JSON.stringify({text:"Hello! This is a preview of your selected voice.", voice_id:voiceSelect.value, preset:"natural", speed:getTuning().speed, pitch_hz:getTuning().pitch, volume:getTuning().volume})});
     if (!response.ok) throw new Error(await readError(response));
     const blob = await response.blob();
     if (audioUrl) URL.revokeObjectURL(audioUrl);
@@ -296,7 +339,10 @@ generateBtn.addEventListener("click", async () => {
         text,
         voice_id: voiceSelect.value,
         preset: selectedPreset,
-        language: document.getElementById("language").value
+        language: document.getElementById("language").value,
+        speed: getTuning().speed,
+        pitch_hz: getTuning().pitch,
+        volume: getTuning().volume
       })
     });
     if (!response.ok) throw new Error(await readError(response));
