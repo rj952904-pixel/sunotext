@@ -446,3 +446,113 @@ document.getElementById("language").addEventListener("change", () => {
   if (mode === "edge") loadEdgeVoices();
   else if (mode === "browser") loadBrowserVoices();
 });
+
+
+// SunoText Script Library — drafts are stored locally in this browser.
+(() => {
+  const STORAGE_KEY = "sunotext-script-library-v1";
+  const titleInput = document.getElementById("script-title");
+  const saveButton = document.getElementById("save-script");
+  const newButton = document.getElementById("new-script");
+  const list = document.getElementById("saved-scripts");
+  let drafts = [];
+  let activeDraftId = null;
+
+  function readDrafts() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      return Array.isArray(saved) ? saved.filter(item =>
+        item && typeof item.id === "string" &&
+        typeof item.title === "string" && typeof item.text === "string"
+      ).slice(0, 50) : [];
+    } catch (_) { return []; }
+  }
+  function persistDrafts() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
+      return true;
+    } catch (_) {
+      showStatus("Could not save drafts. Your browser storage may be full or disabled.", "error");
+      return false;
+    }
+  }
+  function renderDrafts() {
+    list.replaceChildren();
+    if (!drafts.length) {
+      const empty = document.createElement("p");
+      empty.className = "library-empty";
+      empty.textContent = "No saved scripts yet. Add a title and save your first draft.";
+      list.appendChild(empty);
+      return;
+    }
+    drafts.slice().sort((a,b) => b.updatedAt - a.updatedAt).forEach(draft => {
+      const row = document.createElement("div");
+      row.className = "saved-script" + (draft.id === activeDraftId ? " current" : "");
+      const info = document.createElement("div");
+      info.className = "saved-script-info";
+      const name = document.createElement("strong");
+      name.textContent = draft.title;
+      const meta = document.createElement("small");
+      const date = new Date(draft.updatedAt);
+      meta.textContent = date.toLocaleDateString() + " · " + draft.text.length + " characters";
+      info.append(name, meta);
+      const actions = document.createElement("div");
+      actions.className = "saved-script-actions";
+      const open = document.createElement("button");
+      open.type = "button"; open.className = "library-button";
+      open.textContent = "Open";
+      open.addEventListener("click", () => {
+        scriptBox.value = draft.text;
+        scriptBox.dispatchEvent(new Event("input"));
+        titleInput.value = draft.title;
+        activeDraftId = draft.id;
+        renderDrafts();
+        scriptBox.focus();
+        showStatus("Loaded “" + draft.title + "”.", "success");
+        document.querySelector(".studio").scrollIntoView({behavior:"smooth",block:"start"});
+      });
+      const remove = document.createElement("button");
+      remove.type = "button"; remove.className = "library-button danger";
+      remove.textContent = "Delete";
+      remove.addEventListener("click", () => {
+        drafts = drafts.filter(item => item.id !== draft.id);
+        if (activeDraftId === draft.id) activeDraftId = null;
+        if (persistDrafts()) { renderDrafts(); showStatus("Script deleted from this device.", "success"); }
+      });
+      actions.append(open, remove);
+      row.append(info, actions);
+      list.appendChild(row);
+    });
+  }
+  saveButton.addEventListener("click", () => {
+    const text = scriptBox.value.trim();
+    if (!text) { showStatus("Write a script before saving it.", "error"); scriptBox.focus(); return; }
+    const title = titleInput.value.trim().slice(0,60) || "Untitled script";
+    const now = Date.now();
+    const existing = drafts.find(item => item.id === activeDraftId);
+    if (existing) {
+      existing.title = title;
+      existing.text = text;
+      existing.updatedAt = now;
+    } else {
+      activeDraftId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "draft-" + now + "-" + Math.random().toString(36).slice(2,8);
+      drafts.push({id:activeDraftId,title,text,updatedAt:now});
+    }
+    if (drafts.length > 50) drafts.sort((a,b) => b.updatedAt-a.updatedAt).length = 50;
+    if (persistDrafts()) {
+      renderDrafts();
+      showStatus("“" + title + "” saved on this device.", "success");
+    }
+  });
+  newButton.addEventListener("click", () => {
+    scriptBox.value = "";
+    scriptBox.dispatchEvent(new Event("input"));
+    titleInput.value = "";
+    activeDraftId = null;
+    renderDrafts();
+    scriptBox.focus();
+    showStatus("New script started. Save it when you're ready.", "info");
+  });
+  drafts = readDrafts();
+  renderDrafts();
+})();
