@@ -65,6 +65,28 @@
         </div>
       </div>
 
+      <div class="field preset-field voice-tuning">
+        <div class="field-label">Advanced voice controls <span class="optional">YOUR SOUND, YOUR WAY</span></div>
+        <div class="tuning-grid">
+          <label class="tuning-control" for="speed-control">
+            <span><span>Speed</span><output id="speed-value">1.00×</output></span>
+            <input id="speed-control" type="range" min="0.7" max="1.2" step="0.05" value="1">
+            <small>Slower ← → Faster</small>
+          </label>
+          <label class="tuning-control" for="pitch-control">
+            <span><span>Pitch</span><output id="pitch-value">0 Hz</output></span>
+            <input id="pitch-control" type="range" min="-20" max="20" step="1" value="0">
+            <small>Deeper ← → Higher</small>
+          </label>
+          <label class="tuning-control" for="volume-control">
+            <span><span>Volume</span><output id="volume-value">100%</output></span>
+            <input id="volume-control" type="range" min="0" max="100" step="5" value="100">
+            <small>Quiet ← → Loud</small>
+          </label>
+        </div>
+        <p id="tuning-note" class="field-hint">These settings are remembered on this device and applied to supported voice providers.</p>
+      </div>
+
       <button class="generate-btn" id="generate-btn" type="button"><span>✦</span> Generate speech <span class="arrow">↗</span></button>
       <p class="secure-note"><span>⌑</span> Your text is processed securely and is not stored by SunoText.</p>
       <div id="status" class="status" role="status" aria-live="polite"></div>
