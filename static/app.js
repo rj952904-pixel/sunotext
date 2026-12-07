@@ -31,6 +31,24 @@ document.querySelectorAll(".preset").forEach(button => {
   });
 });
 
+function applyVoiceFilters() {
+  const query = document.getElementById("voice-search").value.trim().toLowerCase();
+  const gender = document.getElementById("gender-filter").value;
+  let firstVisible = null;
+  Array.from(voiceSelect.options).forEach(option => {
+    const matchesName = !query || option.textContent.toLowerCase().includes(query);
+    const optionGender = (option.dataset.gender || "").toLowerCase();
+    const matchesGender = gender === "all" || optionGender === gender || !optionGender;
+    option.hidden = !(matchesName && matchesGender);
+    if (!option.hidden && !firstVisible) firstVisible = option;
+  });
+  if (voiceSelect.selectedOptions.length && voiceSelect.selectedOptions[0].hidden && firstVisible) {
+    voiceSelect.value = firstVisible.value;
+  }
+}
+document.getElementById("voice-search").addEventListener("input", applyVoiceFilters);
+document.getElementById("gender-filter").addEventListener("change", applyVoiceFilters);
+
 function showStatus(message, type = "error") {
   statusBox.textContent = message;
   statusBox.dataset.type = type;
@@ -173,6 +191,7 @@ async function loadEdgeVoices() {
       option.dataset.gender = (v.gender || "").toLowerCase();
       voiceSelect.appendChild(option);
     });
+    applyVoiceFilters();
     voiceSelect.disabled = !voices.length;
     if (voices.length) voiceSelect.value = voices[0].voice_id;
     voiceHint.textContent = voices.length ? voices.length + " free neural voices for " + lang : "No voices found for " + lang + ".";
@@ -220,6 +239,7 @@ async function loadVoices() {
       option.textContent = voice.name + (voice.category ? " · " + voice.category : "");
       voiceSelect.appendChild(option);
     });
+    applyVoiceFilters();
     voiceSelect.disabled = data.voices.length === 0;
     voiceHint.textContent = data.voices.length
       ? `${data.voices.length} voices available from your account`
@@ -268,7 +288,6 @@ generateBtn.addEventListener("click", async () => {
       result.scrollIntoView({behavior: "smooth", block: "nearest"});
       return;
     }
-    const selectedProvider = document.getElementById("provider").value;
     const endpoint = selectedProvider === "edge" ? "/api/generate-free" : "/api/generate";
     const response = await fetch(endpoint, {
       method: "POST",
