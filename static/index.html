@@ -179,6 +179,29 @@
         <pre id="subtitle-preview" class="subtitle-preview" aria-live="polite">Your subtitle preview will appear here.</pre>
         <p class="field-hint">Timing is estimated per line, not automatically aligned to spoken words. Review the SRT against your final audio before publishing.</p>
       </section>
+      <section class="reels-studio" aria-labelledby="reels-studio-title">
+        <div class="field-label" id="reels-studio-title">Reels Voiceover Studio <span class="optional">VOICE + BACKGROUND MUSIC</span></div>
+        <p class="field-hint">Combine your narration with a music track. Import audio files or use your latest generated voice, adjust each volume, and export a mixed WAV.</p>
+        <div class="reels-track">
+          <div class="reels-track-heading"><strong>1. Voiceover track</strong><button id="use-latest-voice" class="library-button" type="button">Use latest generated voice</button></div>
+          <input id="reels-voice-file" type="file" accept="audio/*" aria-label="Choose voiceover audio">
+          <div id="reels-voice-name" class="field-hint">No voiceover selected.</div>
+          <label class="reels-volume-label">Voice volume <span id="reels-voice-volume-label">100%</span></label>
+          <input id="reels-voice-volume" type="range" min="0" max="200" value="100">
+        </div>
+        <div class="reels-track">
+          <div class="reels-track-heading"><strong>2. Background music</strong></div>
+          <input id="reels-music-file" type="file" accept="audio/*" aria-label="Choose background music">
+          <div id="reels-music-name" class="field-hint">No background music selected.</div>
+          <label class="reels-volume-label">Music volume <span id="reels-music-volume-label">15%</span></label>
+          <input id="reels-music-volume" type="range" min="0" max="100" value="15">
+          <label class="reels-volume-label">Music fade-out (seconds)</label>
+          <input id="reels-music-fade" type="number" min="0" max="60" step="0.5" value="2">
+        </div>
+        <button id="mix-reels-audio" class="library-button primary" type="button" disabled>Mix and export WAV</button>
+        <p class="field-hint">Music repeats or ends with its source; it is not auto-ducked under speech. Use music you have permission to publish. Mixing happens in your browser.</p>
+        <audio id="reels-mix-preview" class="editor-player" controls></audio>
+      </section>
       <button class="generate-btn" id="generate-btn" type="button"><span>✦</span> Generate speech <span class="arrow">↗</span></button>
       <p class="secure-note"><span>⌑</span> Your text is processed securely and is not stored by SunoText.</p>
       <div id="status" class="status" role="status" aria-live="polite"></div>
