@@ -922,7 +922,7 @@ window.addEventListener("unhandledrejection", event => {
 });
 
 
-// AI Shayari & Script Writer — calls the server-side Gemini integration.
+// AI Shayari & Script Writer — calls the server-side OpenRouter integration.
 (() => {
  const $=id=>document.getElementById(id),button=$("writer-generate");
  if(!button)return;
@@ -932,7 +932,7 @@ window.addEventListener("unhandledrejection", event => {
   try{
    const response=await fetch("/api/writer-status",{cache:"no-store"});
    const data=await response.json();
-   setStatus(data.configured?"AI writer is ready. Choose a format, language and mood.":"AI writer is not connected yet. Add GEMINI_API_KEY in Render Environment settings, then redeploy.","info");
+   setStatus(data.configured?"AI writer is ready. Choose a format, language and mood.":"AI writer is not connected yet. Add OPENROUTER_API_KEY in Render Environment settings, then redeploy.","info");
   }catch(_){setStatus("Could not check AI provider status. Refresh and try again.","error");}
  }
  button.addEventListener("click",async()=>{
