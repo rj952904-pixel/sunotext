@@ -318,17 +318,33 @@ async def write_content(payload: WriterRequest, request: Request):
         raise HTTPException(status_code=502, detail="Could not connect to the AI writing service. Please try again.") from exc
 
     if response.status_code >= 400:
-        logger.warning("Gemini writer API returned HTTP %s", response.status_code)
+        # Keep the provider's diagnostic message in server logs so we can
+        # distinguish invalid model, key, request, quota and project-access errors.
+        try:
+            provider_payload = response.json()
+            provider_error_data = provider_payload.get("error", {}) if isinstance(provider_payload, dict) else {}
+            provider_message = provider_error_data.get("message", "") if isinstance(provider_error_data, dict) else ""
+            provider_status = provider_error_data.get("status", "") if isinstance(provider_error_data, dict) else ""
+            provider_code = provider_error_data.get("code", response.status_code) if isinstance(provider_error_data, dict) else response.status_code
+        except (ValueError, TypeError):
+            provider_message, provider_status, provider_code = "", "", response.status_code
+        safe_provider_message = str(provider_message).replace("\\n", " ")[:500]
+        logger.warning(
+            "Gemini writer API error http=%s provider_code=%s provider_status=%s message=%s",
+            response.status_code, provider_code, provider_status, safe_provider_message or "(no message)"
+        )
         if response.status_code in (401, 403):
-            message, code = "Gemini rejected the configured API key or the key lacks access. Check GEMINI_API_KEY in Render.", 502
+            message, code = "Gemini rejected the configured API key or this project does not have access. Check the key and Google AI Studio project permissions.", 502
         elif response.status_code == 429:
             message, code = "Gemini usage limit reached. Check your Google AI Studio quota or try again later.", 429
         elif response.status_code == 400:
-            message, code = "Gemini could not process this writing request. Try a simpler topic.", 400
+            message, code = "Gemini rejected the request. Provider says: " + (safe_provider_message or "No diagnostic message was returned."), 502
+        elif response.status_code == 404:
+            message, code = "The configured Gemini model was not found or is unavailable: " + (safe_provider_message or GEMINI_MODEL), 502
         elif response.status_code >= 500:
-            message, code = "Gemini is temporarily unavailable. Please try again shortly.", 502
+            message, code = "Gemini is temporarily unavailable. Please try again shortly. " + safe_provider_message, 502
         else:
-            message, code = "The AI writing service returned an error. Please try again.", 502
+            message, code = "The AI writing service returned an error. " + safe_provider_message, 502
         raise HTTPException(status_code=code, detail=message)
 
     try:
