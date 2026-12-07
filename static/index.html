@@ -129,7 +129,32 @@
       </section>
 
 
-      <section class="script-library" aria-labelledby="script-library-title">
+
+      <section class="ai-writer" id="ai-writer" aria-labelledby="ai-writer-title">
+        <div class="field-label" id="ai-writer-title">AI Shayari & Script Writer <span class="optional">CREATE BEFORE YOU SPEAK</span></div>
+        <p class="field-hint">Draft Hindi, Marathi or English shayari, reels voiceovers and short stories. Review and edit every result before sending it to the Voice Studio.</p>
+        <div class="writer-grid">
+          <label>Content type<select id="writer-type"><option value="shayari">Shayari</option><option value="reel">Instagram Reel voiceover</option><option value="story">Short story</option><option value="caption">Social media caption</option></select></label>
+          <label>Language<select id="writer-language"><option value="Hindi">Hindi</option><option value="Marathi">Marathi</option><option value="English">English</option><option value="Hinglish">Hinglish</option></select></label>
+          <label>Mood<select id="writer-mood"><option value="Romantic">Romantic</option><option value="Sad / emotional">Sad / emotional</option><option value="Attitude">Attitude</option><option value="Motivational">Motivational</option><option value="Heart-touching">Heart-touching</option><option value="Mystery">Mystery</option><option value="Funny">Funny</option></select></label>
+          <label>Length<select id="writer-length"><option value="Short">Short</option><option value="Medium" selected>Medium</option><option value="Long">Long</option></select></label>
+        </div>
+        <label class="field-label" for="writer-topic">Your idea or topic</label>
+        <textarea id="writer-topic" rows="3" maxlength="500" placeholder="Example: A person who still remembers their first love…"></textarea>
+        <div class="writer-actions">
+          <button id="writer-generate" class="library-button primary" type="button">✦ Generate draft</button>
+          <button id="writer-clear" class="library-button" type="button">Clear</button>
+        </div>
+        <div id="writer-status" class="field-hint" role="status" aria-live="polite">AI writer needs a Gemini API key configured securely on the server.</div>
+        <label class="field-label" for="writer-output">Your generated draft</label>
+        <textarea id="writer-output" rows="8" maxlength="5000" placeholder="Your draft will appear here. You can edit it before using it." ></textarea>
+        <div class="writer-actions">
+          <button id="writer-to-studio" class="library-button primary" type="button">Use in Voice Studio</button>
+          <button id="writer-copy" class="library-button" type="button">Copy draft</button>
+        </div>
+        <p class="library-footnote">AI-generated text can contain mistakes or clichés. Check names, facts and language before publishing. Your prompt is sent to the configured AI provider for generation.</p>
+      </section>
+\n      <section class="script-library" aria-labelledby="script-library-title">
         <div class="library-heading">
           <div><div class="field-label" id="script-library-title">My script library <span class="optional">SAVED ON THIS DEVICE</span></div><p class="field-hint">Keep your favourite shayari and voiceover drafts ready for later.</p></div>
         </div>
@@ -240,6 +265,6 @@
     <section class="bottom-note"><span>✦</span> Made for the things you want heard.</section>
   </main>
   <footer><span>© 2026 SunoText</span><span>Words become sound.</span></footer>
-  <script src="/static/app.js?v=dialogue-repair-20261208-1"></script>
+  <script src="/static/app.js?v=ai-writer-20261208-1"></script>
 </body>
 </html>
