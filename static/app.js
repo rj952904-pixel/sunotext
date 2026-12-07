@@ -146,8 +146,9 @@ document.getElementById("preview-voice").addEventListener("click", () => {
   else previewGeneratedVoice();
 });
 if (window.speechSynthesis) {
-  loadBrowserVoices();
-  window.speechSynthesis.addEventListener("voiceschanged", loadBrowserVoices);
+  window.speechSynthesis.addEventListener("voiceschanged", () => {
+    if (document.getElementById("provider").value === "browser") loadBrowserVoices();
+  });
 }
 
 
@@ -289,3 +290,9 @@ generateBtn.addEventListener("click", async () => {
 if (document.getElementById("provider").value === "browser") loadBrowserVoices();
 else if (document.getElementById("provider").value === "edge") loadEdgeVoices();
 else loadVoices();
+
+document.getElementById("language").addEventListener("change", () => {
+  const mode = document.getElementById("provider").value;
+  if (mode === "edge") loadEdgeVoices();
+  else if (mode === "browser") loadBrowserVoices();
+});
