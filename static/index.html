@@ -157,6 +157,13 @@
         <div id="writer-status" class="field-hint" role="status" aria-live="polite">AI writer needs a Gemini API key configured securely on the server.</div>
         <label class="field-label" for="writer-output">Your generated draft</label>
         <textarea id="writer-output" rows="8" maxlength="5000" placeholder="Your draft will appear here. You can edit it before using it." ></textarea>
+        <div class="writer-actions writer-ai-tools" aria-label="AI editing tools">
+          <button id="writer-variants" class="library-button" type="button">✦ Make 3 versions</button>
+          <button id="writer-improve" class="library-button" type="button">Improve writing</button>
+          <button id="writer-rhyme" class="library-button" type="button">Polish rhymes</button>
+          <button id="writer-hooks" class="library-button" type="button">Create Reel hooks</button>
+        </div>
+        <p class="field-hint">These tools work on your current draft. Generate a draft first, or use your own text.</p>
         <div class="writer-actions">
           <button id="writer-to-studio" class="library-button primary" type="button">Use in Voice Studio</button>
           <button id="writer-copy" class="library-button" type="button">Copy draft</button>
