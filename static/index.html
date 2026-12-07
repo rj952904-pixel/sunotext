@@ -168,14 +168,18 @@
         <div class="field-label" id="subtitle-title">Subtitle & SRT maker <span class="optional">REELS / SHORTS CAPTIONS</span></div>
         <p class="field-hint">Create a subtitle file from your script. Each non-empty line becomes a caption with editable timing.</p>
         <div class="subtitle-settings">
-          <label>Seconds per line<input id="subtitle-line-duration" type="number" min="0.5" max="30" step="0.5" value="3"></label>
-          <label>Gap between lines (sec)<input id="subtitle-gap" type="number" min="0" max="5" step="0.1" value="0.2"></label>
+          <label>Timing mode<select id="subtitle-timing-mode"><option value="fixed">Fixed time per caption</option><option value="reading">Estimate from word count</option></select></label>
+          <label>Seconds per caption<input id="subtitle-line-duration" type="number" min="0.5" max="30" step="0.5" value="3"></label>
+          <label>Reading speed (words/min)<input id="subtitle-wpm" type="number" min="60" max="300" step="10" value="150"></label>
+          <label>Gap between captions (sec)<input id="subtitle-gap" type="number" min="0" max="5" step="0.1" value="0.2"></label>
           <label>Start offset (sec)<input id="subtitle-offset" type="number" min="0" max="3600" step="0.1" value="0"></label>
+          <label>Max characters per caption<input id="subtitle-max-chars" type="number" min="15" max="100" step="5" value="42"></label>
         </div>
         <div class="subtitle-actions">
           <button id="preview-srt" class="library-button" type="button">Preview subtitles</button>
           <button id="download-srt" class="library-button primary" type="button" disabled>Download SRT</button>
         </div>
+        <div id="subtitle-summary" class="field-hint" aria-live="polite">No captions created yet.</div>
         <pre id="subtitle-preview" class="subtitle-preview" aria-live="polite">Your subtitle preview will appear here.</pre>
         <p class="field-hint">Timing is estimated per line, not automatically aligned to spoken words. Review the SRT against your final audio before publishing.</p>
       </section>
@@ -188,6 +192,8 @@
           <div id="reels-voice-name" class="field-hint">No voiceover selected.</div>
           <label class="reels-volume-label">Voice volume <span id="reels-voice-volume-label">100%</span></label>
           <input id="reels-voice-volume" type="range" min="0" max="200" value="100">
+          <label class="reels-volume-label">Voice fade-in (seconds)</label><input id="reels-voice-fade-in" type="number" min="0" max="30" step="0.5" value="0">
+          <label class="reels-volume-label">Voice fade-out (seconds)</label><input id="reels-voice-fade-out" type="number" min="0" max="30" step="0.5" value="0">
         </div>
         <div class="reels-track">
           <div class="reels-track-heading"><strong>2. Background music</strong></div>
@@ -195,11 +201,14 @@
           <div id="reels-music-name" class="field-hint">No background music selected.</div>
           <label class="reels-volume-label">Music volume <span id="reels-music-volume-label">15%</span></label>
           <input id="reels-music-volume" type="range" min="0" max="100" value="15">
+          <label class="reels-volume-label">Music fade-in (seconds)</label><input id="reels-music-fade-in" type="number" min="0" max="60" step="0.5" value="0">
           <label class="reels-volume-label">Music fade-out (seconds)</label>
           <input id="reels-music-fade" type="number" min="0" max="60" step="0.5" value="2">
+          <label class="reels-volume-label">Music start offset (seconds)</label><input id="reels-music-offset" type="number" min="0" max="3600" step="0.5" value="0">
+          <label class="reels-normalize"><input id="reels-normalize" type="checkbox" checked> Normalize final mix to avoid a quiet export</label>
         </div>
         <button id="mix-reels-audio" class="library-button primary" type="button" disabled>Mix and export WAV</button>
-        <p class="field-hint">Music repeats or ends with its source; it is not auto-ducked under speech. Use music you have permission to publish. Mixing happens in your browser.</p>
+        <p class="field-hint">Music loops to match the voiceover length. You can set track fades and start offset. Normalization is optional. Use music you have permission to publish. Mixing happens in your browser.</p>
         <audio id="reels-mix-preview" class="editor-player" controls></audio>
       </section>
       <button class="generate-btn" id="generate-btn" type="button"><span>✦</span> Generate speech <span class="arrow">↗</span></button>
