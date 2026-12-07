@@ -920,3 +920,49 @@ window.addEventListener("unhandledrejection", event => {
   const reason = event && event.reason;
   if (reason) showStatus("Studio error: " + (reason.message || String(reason)), "error");
 });
+
+
+// AI Shayari & Script Writer — calls the server-side Gemini integration.
+(() => {
+ const $=id=>document.getElementById(id),button=$("writer-generate");
+ if(!button)return;
+ const status=$("writer-status"),output=$("writer-output");
+ const setStatus=(message,type="info")=>{status.textContent=message;status.dataset.type=type;};
+ async function checkProvider(){
+  try{
+   const response=await fetch("/api/writer-status",{cache:"no-store"});
+   const data=await response.json();
+   setStatus(data.configured?"AI writer is ready. Choose a format, language and mood.":"AI writer is not connected yet. Add GEMINI_API_KEY in Render Environment settings, then redeploy.","info");
+  }catch(_){setStatus("Could not check AI provider status. Refresh and try again.","error");}
+ }
+ button.addEventListener("click",async()=>{
+  const topic=$("writer-topic").value.trim();
+  if(!topic){setStatus("Please enter an idea or topic first.","error");$("writer-topic").focus();return;}
+  button.disabled=true;button.textContent="Writing…";setStatus("Creating your draft. Please wait…");
+  try{
+   const response=await fetch("/api/write",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+    content_type:$("writer-type").value,language:$("writer-language").value,mood:$("writer-mood").value,
+    length:$("writer-length").value,topic
+   })});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw Error(data.detail||"Writing request failed ("+response.status+").");
+   if(!data.text||!data.text.trim())throw Error("The AI provider returned an empty draft. Try again.");
+   output.value=data.text.trim();output.dispatchEvent(new Event("input"));
+   setStatus("Draft created. Edit it as you like, then send it to Voice Studio.","success");
+  }catch(error){setStatus(error.message||"Could not create a draft. Please try again.","error");}
+  finally{button.disabled=false;button.textContent="✦ Generate draft";}
+ });
+ $("writer-clear").addEventListener("click",()=>{ $("writer-topic").value="";output.value="";setStatus("Cleared. Enter a new idea when you're ready.");});
+ $("writer-to-studio").addEventListener("click",()=>{
+  const text=output.value.trim();if(!text){setStatus("Generate or enter a draft first.","error");return;}
+  scriptBox.value=text.slice(0,1500);scriptBox.dispatchEvent(new Event("input"));
+  scriptBox.scrollIntoView({behavior:"smooth",block:"center"});scriptBox.focus();
+  setStatus("Draft copied into Voice Studio. The studio limit is 1,500 characters.","success");
+ });
+ $("writer-copy").addEventListener("click",async()=>{
+  if(!output.value.trim()){setStatus("There is no draft to copy yet.","error");return;}
+  try{await navigator.clipboard.writeText(output.value);setStatus("Draft copied to clipboard.","success");}
+  catch(_){output.focus();output.select();setStatus("Select the text and use Copy on your device.","info");}
+ });
+ checkProvider();
+})();
