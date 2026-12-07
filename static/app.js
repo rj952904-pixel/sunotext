@@ -421,6 +421,7 @@ generateBtn.addEventListener("click", async () => {
 
     const blob = await response.blob();
     if (!blob.size) throw new Error("The provider returned an empty audio file. Please try again.");
+    if (window.SunoTextAudioLibrary) await window.SunoTextAudioLibrary.save(blob, text, voiceSelect.selectedOptions[0]?.textContent || "Selected voice");
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = URL.createObjectURL(blob);
     player.src = audioUrl;
@@ -555,4 +556,105 @@ document.getElementById("language").addEventListener("change", () => {
   });
   drafts = readDrafts();
   renderDrafts();
+})();
+
+
+// Local MP3 project library. Audio stays in this browser (IndexedDB), not in the cloud.
+(() => {
+  const DB = "sunotext-audio-library";
+  const STORE = "audio";
+  let dbTask;
+  const host = document.getElementById("audio-library-list");
+  const safeName = value => String(value || "sunotext-audio")
+    .replace(/[^\w\-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,60) || "sunotext-audio";
+  function openDB() {
+    if (dbTask) return dbTask;
+    dbTask = new Promise((resolve,reject) => {
+      const req = indexedDB.open(DB,1);
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE,{keyPath:"id"});
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return dbTask;
+  }
+  async function store(mode, callback) {
+    const db = await openDB();
+    return new Promise((resolve,reject) => {
+      const tx = db.transaction(STORE,mode);
+      const req = callback(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(req && req.result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+  async function all() {
+    const rows = await store("readonly",s=>s.getAll());
+    return (rows || []).sort((a,b)=>b.createdAt-a.createdAt);
+  }
+  function download(blob,name) {
+    const url=URL.createObjectURL(blob), link=document.createElement("a");
+    link.href=url; link.download=name; document.body.append(link); link.click(); link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+  }
+  async function render() {
+    host.replaceChildren();
+    let rows;
+    try { rows=await all(); }
+    catch (_) {
+      const p=document.createElement("p");p.className="library-empty";
+      p.textContent="This browser does not allow local audio storage.";host.append(p);return;
+    }
+    if (!rows.length) {
+      const p=document.createElement("p");p.className="library-empty";
+      p.textContent="No saved MP3 files yet. Generate audio to create your first library item.";host.append(p);return;
+    }
+    rows.forEach(row=>{
+      const item=document.createElement("article");item.className="audio-library-item";
+      const info=document.createElement("div");info.className="audio-library-info";
+      const title=document.createElement("strong");title.textContent=row.title;
+      const meta=document.createElement("small");meta.textContent=new Date(row.createdAt).toLocaleString()+" · "+row.voice;
+      info.append(title,meta);
+      const actions=document.createElement("div");actions.className="audio-library-actions";
+      const play=document.createElement("button");play.type="button";play.className="library-button";play.textContent="Play";
+      play.addEventListener("click",()=>{
+        const url=URL.createObjectURL(row.blob);
+        const player=document.getElementById("audio-player");
+        if(window.SunoTextCurrentAudioUrl)URL.revokeObjectURL(window.SunoTextCurrentAudioUrl);
+        window.SunoTextCurrentAudioUrl=url;player.src=url;player.classList.remove("hidden");
+        document.getElementById("download-btn").href=url;
+        document.getElementById("result").classList.remove("hidden");
+        player.scrollIntoView({behavior:"smooth",block:"center"});
+      });
+      const save=document.createElement("button");save.type="button";save.className="library-button";save.textContent="Download";
+      save.addEventListener("click",()=>download(row.blob,safeName(row.title)+".mp3"));
+      const rename=document.createElement("button");rename.type="button";rename.className="library-button";rename.textContent="Rename";
+      rename.addEventListener("click",async()=>{
+        const next=prompt("Enter a name for this audio:",row.title);
+        if(next===null)return;
+        if(!next.trim()){showStatus("Audio name cannot be empty.","error");return;}
+        row.title=next.trim().slice(0,80);await store("readwrite",s=>s.put(row));await render();
+      });
+      const remove=document.createElement("button");remove.type="button";remove.className="library-button danger";remove.textContent="Delete";
+      remove.addEventListener("click",async()=>{
+        if(!confirm("Delete this MP3 from this device?"))return;
+        await store("readwrite",s=>s.delete(row.id));await render();
+        showStatus("Audio deleted from your local library.","success");
+      });
+      actions.append(play,save,rename,remove);item.append(info,actions);host.append(item);
+    });
+  }
+  async function save(blob,text,voice) {
+    try {
+      const id=crypto.randomUUID?crypto.randomUUID():"audio-"+Date.now()+"-"+Math.random().toString(36).slice(2);
+      const row={id,title:"SunoText audio "+new Date().toLocaleString(),blob,voice,
+        script:text.slice(0,1500),createdAt:Date.now()};
+      await store("readwrite",s=>s.put(row));await render();
+      showStatus("MP3 generated and saved in your local audio library.","success");
+    } catch(error) {
+      console.warn("Could not save MP3 locally",error);
+      showStatus("MP3 is ready, but local library storage failed. Download it to keep a copy.","info");
+    }
+  }
+  window.SunoTextAudioLibrary={save};
+  render();
 })();
