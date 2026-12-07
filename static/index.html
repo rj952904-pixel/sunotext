@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111214">
+  <meta name="description" content="Turn your words into expressive AI speech with SunoText.">
+  <title>SunoText — Give your words a voice</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="SunoText home"><span class="brand-mark">s</span><span>Suno<span class="brand-light">Text</span></span></a>
+    <div class="top-note"><span class="live-dot"></span> AI VOICE STUDIO</div>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="eyebrow"><span>✦</span> YOUR WORDS, REIMAGINED</div>
+      <h1>Give your words<br><span>a voice.</span></h1>
+      <p class="hero-copy">Turn a simple thought into expressive speech. Create voiceovers, tell stories, and bring every line to life.</p>
+    </section>
+
+    <section class="studio">
+      <div class="studio-heading"><div><div class="section-kicker">THE STUDIO</div><h2>Create your audio</h2></div><div class="step-label">01 <span>—</span> 03</div></div>
+      <label class="field-label" for="script">Your script <span class="optional">UP TO 1,500 CHARACTERS</span></label>
+      <div class="script-wrap">
+        <textarea id="script" maxlength="1500" placeholder="Type or paste your words here…&#10;&#10;A story, a message, a thought worth hearing."></textarea>
+        <div class="script-footer"><span id="char-count">0 / 1,500</span><button id="clear-btn" class="text-button" type="button">Clear text</button></div>
+      </div>
+
+      <div class="settings-grid">
+        <div class="field">
+          <label class="field-label" for="language">Language</label>
+          <div class="select-wrap"><select id="language"><option>English</option><option>Hindi</option><option>Marathi</option><option>Spanish</option><option>French</option><option>German</option><option>Other / multilingual</option></select><span>⌄</span></div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="voice">AI voice</label>
+          <div class="select-wrap"><select id="voice" disabled><option>Loading voices…</option></select><span>⌄</span></div>
+          <div class="field-hint" id="voice-hint">Connect the speech provider to load voices.</div>
+        </div>
+      </div>
+
+      <div class="field preset-field">
+        <div class="field-label">Voice mood</div>
+        <div class="preset-list" role="group" aria-label="Voice mood">
+          <button class="preset active" data-preset="natural" type="button"><span>◉</span> Natural</button>
+          <button class="preset" data-preset="romantic" type="button"><span>♡</span> Romantic</button>
+          <button class="preset" data-preset="storytelling" type="button"><span>✧</span> Storytelling</button>
+          <button class="preset" data-preset="calm" type="button"><span>☾</span> Calm</button>
+        </div>
+      </div>
+
+      <button class="generate-btn" id="generate-btn" type="button"><span>✦</span> Generate speech <span class="arrow">↗</span></button>
+      <p class="secure-note"><span>⌑</span> Your text is processed securely and is not stored by SunoText.</p>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <section id="result" class="result hidden">
+        <div class="result-top"><div><div class="section-kicker">YOUR AUDIO IS READY</div><h3>Listen to your creation</h3></div><span class="ready-mark">✓</span></div>
+        <audio id="audio-player" controls></audio>
+        <a id="download-btn" class="download-btn" download="sunotext-audio.mp3">↓ Download MP3</a>
+      </section>
+    </section>
+    <section class="bottom-note"><span>✦</span> Made for the things you want heard.</section>
+  </main>
+  <footer><span>© 2026 SunoText</span><span>Words become sound.</span></footer>
+  <script src="/static/app.js"></script>
+</body>
+</html>
