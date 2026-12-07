@@ -147,6 +147,23 @@
         <p class="field-hint">Generated MP3 files are saved in this browser. Replay, download, rename, or delete them anytime on this device.</p>
         <div id="audio-library-list" class="audio-library-list"><p class="library-empty">Your generated MP3 files will appear here.</p></div>
       </section>
+      <section class="audio-editor" aria-labelledby="audio-editor-title">
+        <div class="field-label" id="audio-editor-title">Audio timeline editor <span class="optional">LOCAL AUDIO WORKSPACE</span></div>
+        <p class="field-hint">Import audio or load a saved MP3. Trim the clip, add fade-in/fade-out, adjust volume, and export a WAV copy.</p>
+        <label class="audio-import-label" for="audio-import">Choose audio file</label>
+        <input id="audio-import" type="file" accept="audio/*">
+        <div id="editor-file-name" class="field-hint">No audio loaded yet.</div>
+        <audio id="editor-player" class="editor-player" controls></audio>
+        <div class="editor-controls">
+          <label>Start (sec)<input id="trim-start" type="number" min="0" step="0.1" value="0"></label>
+          <label>End (sec)<input id="trim-end" type="number" min="0" step="0.1" value="0"></label>
+          <label>Fade in (sec)<input id="fade-in" type="number" min="0" step="0.1" value="0"></label>
+          <label>Fade out (sec)<input id="fade-out" type="number" min="0" step="0.1" value="0"></label>
+          <label>Volume (%)<input id="edit-volume" type="number" min="0" max="200" step="5" value="100"></label>
+        </div>
+        <button id="export-edited-audio" class="library-button primary" type="button" disabled>Export edited WAV</button>
+        <p class="field-hint">Editing runs locally in your browser. Export creates a WAV file; the original audio is not modified. MP3 export and multitrack mixing are planned separately.</p>
+      </section>
       <button class="generate-btn" id="generate-btn" type="button"><span>✦</span> Generate speech <span class="arrow">↗</span></button>
       <p class="secure-note"><span>⌑</span> Your text is processed securely and is not stored by SunoText.</p>
       <div id="status" class="status" role="status" aria-live="polite"></div>
