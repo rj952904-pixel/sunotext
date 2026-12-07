@@ -102,6 +102,8 @@ class FreeSpeechRequest(BaseModel):
     speed: float = Field(default=1.0, ge=0.7, le=1.2)
     pitch_hz: int = Field(default=0, ge=-20, le=20)
     volume: int = Field(default=100, ge=0, le=100)
+    emotion: str = Field(default="neutral", pattern="^(neutral|romantic|sad|happy|dramatic|motivational|calm)$")
+    intensity: int = Field(default=50, ge=0, le=100)
 
 
 @app.post("/api/generate-free")
@@ -116,8 +118,11 @@ async def generate_free(payload: FreeSpeechRequest, request: Request):
             raise HTTPException(status_code=400, detail="That voice is not in the supported voice library. Refresh the voice list.")
         preset_rate = {"natural": 1.0, "romantic": 0.95, "storytelling": 0.92, "calm": 0.88}[payload.preset]
         preset_pitch = {"natural": 0, "romantic": 2, "storytelling": 0, "calm": -2}[payload.preset]
-        rate_percent = round((preset_rate * payload.speed - 1) * 100)
-        pitch_value = payload.pitch_hz + preset_pitch
+        emotion_level = payload.intensity / 100
+        emotion_rate = {"neutral": 1.0, "romantic": 0.97, "sad": 0.88, "happy": 1.08, "dramatic": 0.94, "motivational": 1.06, "calm": 0.90}[payload.emotion]
+        emotion_pitch = {"neutral": 0, "romantic": 3, "sad": -3, "happy": 2, "dramatic": -1, "motivational": 1, "calm": -2}[payload.emotion]
+        rate_percent = round((preset_rate * payload.speed * (1 + (emotion_rate - 1) * emotion_level) - 1) * 100)
+        pitch_value = payload.pitch_hz + preset_pitch + round(emotion_pitch * emotion_level)
         volume_percent = payload.volume - 100
         rate = f"{rate_percent:+d}%"
         pitch = f"{pitch_value:+d}Hz"
@@ -166,6 +171,8 @@ class SpeechRequest(BaseModel):
     speed: float = Field(default=1.0, ge=0.7, le=1.2)
     pitch_hz: int = Field(default=0, ge=-20, le=20)
     volume: int = Field(default=100, ge=0, le=100)
+    emotion: str = Field(default="neutral", pattern="^(neutral|romantic|sad|happy|dramatic|motivational|calm)$")
+    intensity: int = Field(default=50, ge=0, le=100)
 
 
 @app.post("/api/generate")
@@ -187,10 +194,27 @@ async def generate(payload: SpeechRequest, request: Request):
         "storytelling": {"stability": 0.48, "similarity_boost": 0.78, "style": 0.25},
         "calm": {"stability": 0.72, "similarity_boost": 0.72, "style": 0.0},
     }
+    emotion_level = payload.intensity / 100
+    emotion_settings = {
+        "neutral": {"stability": 0.55, "style": 0.0},
+        "romantic": {"stability": 0.44, "style": 0.35},
+        "sad": {"stability": 0.68, "style": 0.12},
+        "happy": {"stability": 0.40, "style": 0.42},
+        "dramatic": {"stability": 0.38, "style": 0.48},
+        "motivational": {"stability": 0.42, "style": 0.38},
+        "calm": {"stability": 0.72, "style": 0.0},
+    }[payload.emotion]
+    base_settings = settings[payload.preset]
+    voice_settings = {
+        "stability": base_settings["stability"] + (emotion_settings["stability"] - base_settings["stability"]) * emotion_level,
+        "similarity_boost": base_settings["similarity_boost"],
+        "style": base_settings["style"] + (emotion_settings["style"] - base_settings["style"]) * emotion_level,
+        "speed": payload.speed,
+    }
     body = {
         "text": payload.text.strip(),
         "model_id": "eleven_multilingual_v2",
-        "voice_settings": {**settings[payload.preset], "speed": payload.speed},
+        "voice_settings": voice_settings,
     }
     headers = {"xi-api-key": API_KEY, "Content-Type": "application/json", "Accept": "audio/mpeg"}
     try:
