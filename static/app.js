@@ -421,7 +421,7 @@ generateBtn.addEventListener("click", async () => {
 
     const blob = await response.blob();
     if (!blob.size) throw new Error("The provider returned an empty audio file. Please try again.");
-    if (window.SunoTextAudioLibrary) await window.SunoTextAudioLibrary.save(blob, text, voiceSelect.selectedOptions[0]?.textContent || "Selected voice");
+    if (window.SunoTextAudioLibrary) { try { await window.SunoTextAudioLibrary.save(blob, text, voiceSelect.selectedOptions[0]?.textContent || "Selected voice"); } catch (libraryError) { console.warn("Audio Library save skipped:", libraryError); } }
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = URL.createObjectURL(blob);
     player.src = audioUrl;
@@ -430,7 +430,9 @@ generateBtn.addEventListener("click", async () => {
     showStatus("Your audio is ready. Listen or download your MP3.", "success");
     result.scrollIntoView({behavior: "smooth", block: "nearest"});
   } catch (error) {
-    showStatus(error.message, "error");
+    const message = error && error.message ? error.message : "Audio generation failed. Please check your connection and try again.";
+    showStatus(message, "error");
+    console.error("SunoText generation failed:", error);
   } finally {
     isGenerating = false;
     generateBtn.disabled = false;
@@ -877,3 +879,10 @@ document.getElementById("language").addEventListener("change", () => {
  });
  loadSpeakerVoices();
 })();
+
+
+// Make frontend failures visible in the studio status area.
+window.addEventListener("unhandledrejection", event => {
+  const reason = event && event.reason;
+  if (reason) showStatus("Studio error: " + (reason.message || String(reason)), "error");
+});
