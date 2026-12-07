@@ -776,3 +776,59 @@ document.getElementById("language").addEventListener("change", () => {
     setTimeout(()=>URL.revokeObjectURL(url),1500);
   });
 })();
+
+
+// SunoText Reels Voiceover Studio: local two-track audio mix and WAV export.
+(() => {
+ const $=id=>document.getElementById(id);
+ const voiceInput=$("reels-voice-file"),musicInput=$("reels-music-file"),mixButton=$("mix-reels-audio");
+ if(!voiceInput||!musicInput||!mixButton)return;
+ let voiceBlob=null,musicBlob=null,previewUrl=null;
+ const AudioContext=window.AudioContext||window.webkitAudioContext;
+ const status=(message,type="info")=>{const node=$("status");if(node){node.textContent=message;node.className="status "+type;}};
+ function setLabel(id,blob,name){$(id).textContent=blob?(name+" · "+(blob.size/1024/1024).toFixed(2)+" MB"):"No audio selected.";mixButton.disabled=!(voiceBlob&&musicBlob);}
+ voiceInput.addEventListener("change",()=>{voiceBlob=voiceInput.files&&voiceInput.files[0]||null;setLabel("reels-voice-name",voiceBlob,voiceBlob&&voiceBlob.name||"Voiceover");});
+ musicInput.addEventListener("change",()=>{musicBlob=musicInput.files&&musicInput.files[0]||null;setLabel("reels-music-name",musicBlob,musicBlob&&musicBlob.name||"Music");});
+ $("use-latest-voice").addEventListener("click",async()=>{
+  const player=$("audio-player");if(!player||!player.src){status("Generate a voiceover first, or import an audio file.","error");return;}
+  try{const response=await fetch(player.src);if(!response.ok)throw new Error("Could not read the latest generated audio.");voiceBlob=await response.blob();setLabel("reels-voice-name",voiceBlob,"Latest generated voice");status("Latest generated voice added to Reels Studio.","success");}
+  catch(error){status(error.message,"error");}
+ });
+ $("reels-voice-volume").addEventListener("input",e=>$("reels-voice-volume-label").textContent=e.target.value+"%");
+ $("reels-music-volume").addEventListener("input",e=>$("reels-music-volume-label").textContent=e.target.value+"%");
+ mixButton.addEventListener("click",async()=>{
+  if(!voiceBlob||!musicBlob)return;if(!AudioContext){status("Audio mixing is not supported in this browser.","error");return;}
+  mixButton.disabled=true;mixButton.textContent="Mixing audio…";const context=new AudioContext();
+  try{
+   const pair=await Promise.all([voiceBlob.arrayBuffer().then(b=>context.decodeAudioData(b.slice(0))),musicBlob.arrayBuffer().then(b=>context.decodeAudioData(b.slice(0)))]);
+   const voice=pair[0],music=pair[1],sampleRate=Math.max(voice.sampleRate,music.sampleRate),duration=voice.duration,frames=Math.ceil(duration*sampleRate);
+   const voiceGain=Number($("reels-voice-volume").value)/100,musicGain=Number($("reels-music-volume").value)/100,fade=Number($("reels-music-fade").value);
+   if(!Number.isFinite(fade)||fade<0||fade>60)throw new Error("Music fade-out must be between 0 and 60 seconds.");
+   const output=[new Float32Array(frames),new Float32Array(frames)];
+   const voiceChannels=[voice.getChannelData(0),voice.getChannelData(Math.min(1,voice.numberOfChannels-1))];
+   const musicChannels=[music.getChannelData(0),music.getChannelData(Math.min(1,music.numberOfChannels-1))];
+   function sampleAt(data,time,rate){const p=time*rate,lo=Math.floor(p),hi=Math.min(data.length-1,lo+1);if(lo<0||lo>=data.length)return 0;const f=p-lo;return data[lo]*(1-f)+data[hi]*f;}
+   for(let i=0;i<frames;i++){
+    const t=i/sampleRate;let musicFade=1;if(fade>0&&t>duration-fade)musicFade=Math.max(0,(duration-t)/fade);
+    for(let channel=0;channel<2;channel++){
+     const a=sampleAt(voiceChannels[channel],t,voice.sampleRate)*voiceGain;
+     const b=sampleAt(musicChannels[channel],t%music.duration,music.sampleRate)*musicGain*musicFade;
+     output[channel][i]=Math.max(-1,Math.min(1,a+b));
+    }
+   }
+   const wav=encodeWav(output,sampleRate),url=URL.createObjectURL(wav),link=document.createElement("a");
+   link.href=url;link.download="sunotext-reels-mix.wav";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2500);
+   if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(wav);$("reels-mix-preview").src=previewUrl;
+   status("Reels audio mix exported as WAV. Preview it before using it in your video.","success");
+  }catch(error){status("Could not mix these files: "+error.message,"error");}
+  finally{await context.close();mixButton.disabled=!(voiceBlob&&musicBlob);mixButton.textContent="Mix and export WAV";}
+ });
+ function encodeWav(channels,sampleRate){
+  const frames=channels[0].length,n=channels.length,bytes=frames*n*2,buffer=new ArrayBuffer(44+bytes),view=new DataView(buffer);
+  const write=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i));};
+  write(0,"RIFF");view.setUint32(4,36+bytes,true);write(8,"WAVE");write(12,"fmt ");view.setUint32(16,16,true);view.setUint16(20,1,true);
+  view.setUint16(22,n,true);view.setUint32(24,sampleRate,true);view.setUint32(28,sampleRate*n*2,true);view.setUint16(32,n*2,true);view.setUint16(34,16,true);write(36,"data");view.setUint32(40,bytes,true);
+  let offset=44;for(let i=0;i<frames;i++)for(let c=0;c<n;c++){const v=Math.max(-1,Math.min(1,channels[c][i]));view.setInt16(offset,v<0?v*32768:v*32767,true);offset+=2;}
+  return new Blob([buffer],{type:"audio/wav"});
+ }
+})();
