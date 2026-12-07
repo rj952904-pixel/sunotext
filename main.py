@@ -254,6 +254,8 @@ class WriterRequest(BaseModel):
     mood: str = Field(default="Romantic", max_length=40)
     length: str = Field(default="Medium", pattern="^(Short|Medium|Long)$")
     topic: str = Field(min_length=2, max_length=500)
+    action: str = Field(default="generate", pattern="^(generate|variants|improve|rhyme|hooks)$")
+    source_text: str = Field(default="", max_length=5000)
 
 
 @app.get("/api/writer-status")
@@ -285,19 +287,29 @@ async def write_content(payload: WriterRequest, request: Request):
         "Medium": "Create a balanced draft: about 6–10 lines or 80–140 words.",
         "Long": "Create a developed draft: about 12–18 lines or 150–230 words.",
     }
+    action_instructions = {
+        "generate": "Create one polished original draft based on the user's idea.",
+        "variants": "Create exactly THREE clearly different versions of the requested content. Label them Version 1, Version 2 and Version 3. Vary the wording and creative angle while keeping the same topic, language and mood.",
+        "improve": "Rewrite and improve the supplied draft. Preserve its original meaning and emotional intent, but strengthen clarity, flow, word choice and impact. Return only the improved draft.",
+        "rhyme": "Polish the supplied poetic draft for natural rhythm, musical flow and meaningful rhymes. Do not force awkward rhyming words or change its core meaning. Return only the polished draft.",
+        "hooks": "Create FIVE distinct, attention-grabbing opening hooks for an Instagram Reel on the supplied topic. Keep each hook concise and natural in the requested language. Number them 1 to 5."
+    }
+    user_material = payload.source_text.strip() if payload.source_text.strip() else payload.topic.strip()
     prompt = (
         "You are the creative writing assistant inside SunoText, a voiceover and creator studio. "
         "Create original content; do not copy famous poems, song lyrics, or copyrighted passages. "
         "Write in the requested language and script: Hindi in Devanagari, Marathi in Devanagari, "
         "English in English, and Hinglish in natural Roman Hindi. "
-        "Avoid clichés where possible, keep the wording natural for spoken narration, and use line breaks "
-        "that make the result easy to read aloud. Return only the finished draft, with no title, explanation, "
-        "markdown fences, or commentary unless a title is naturally part of the requested format.\n\n"
-        f"Content type: {formats[payload.content_type]}\n"
-        f"Language: {payload.language}\n"
-        f"Mood: {payload.mood}\n"
-        f"Length: {length_guidance[payload.length]}\n"
-        f"User's idea: {payload.topic.strip()}"
+        "Avoid clichés where possible, keep wording natural for spoken narration, and use line breaks "
+        "that make the result easy to read aloud. Follow the requested operation exactly. "
+        "Return only the finished content, without extra explanations or markdown fences.\\n\\n"
+        f"Operation: {action_instructions[payload.action]}\\n"
+        f"Content type: {formats[payload.content_type]}\\n"
+        f"Language: {payload.language}\\n"
+        f"Mood: {payload.mood}\\n"
+        f"Length: {length_guidance[payload.length]}\\n"
+        f"Topic: {payload.topic.strip()}\\n"
+        f"Draft to work on (if provided):\\n{user_material}"
     )
     body = {
         "model": OPENROUTER_MODEL,
