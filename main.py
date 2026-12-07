@@ -159,6 +159,11 @@ async def generate(payload: SpeechRequest, request: Request):
     enforce_rate_limit(request.client.host if request.client else "unknown")
     if not API_KEY:
         raise HTTPException(status_code=503, detail="Speech generation is not configured. Add ELEVENLABS_API_KEY in Render Environment settings.")
+    if payload.voice_id.endswith("Neural") and "-" in payload.voice_id:
+        raise HTTPException(
+            status_code=400,
+            detail="This is a Free MP3 Studio voice, not an ElevenLabs voice. Select 'Free MP3 Studio · Neural voices' as the speech provider."
+        )
     if not payload.text.strip():
         raise HTTPException(status_code=400, detail="Please enter some text.")
 
