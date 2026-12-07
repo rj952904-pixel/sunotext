@@ -302,3 +302,12 @@ footer{border-top-color:rgba(153,187,219,.13)}
 .ai-writer [data-type="error"]{color:#ffad9b;}
 .ai-writer [data-type="success"]{color:#9be0b5;}
 @media(max-width:560px){.ai-writer{padding:15px}.writer-grid{grid-template-columns:1fr}.writer-actions button{flex:1 1 100%;}}
+
+
+/* AI Writer quick idea chips */
+.writer-idea-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0}
+.writer-idea-heading .field-hint{margin:0}
+.writer-ideas{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}
+.writer-idea{min-height:36px;padding:8px 12px;border:1px solid rgba(255,164,125,.25);border-radius:999px;background:rgba(255,164,125,.08);color:#f3d5c8;font:600 11px/1.3 "DM Sans",sans-serif;cursor:pointer}
+.writer-idea:active{transform:scale(.97);background:rgba(255,164,125,.18)}
+#writer-random-idea{padding:6px 9px;border:1px solid rgba(149,177,205,.2);border-radius:8px;background:rgba(149,177,205,.08);color:#dce5ef;font-size:11px;cursor:pointer}
