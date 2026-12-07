@@ -211,6 +211,23 @@
         <p class="field-hint">Music loops to match the voiceover length. You can set track fades and start offset. Normalization is optional. Use music you have permission to publish. Mixing happens in your browser.</p>
         <audio id="reels-mix-preview" class="editor-player" controls></audio>
       </section>
+      <section class="dialogue-studio" id="dialogue-studio" aria-labelledby="dialogue-title">
+        <div class="field-label" id="dialogue-title">Multi-Voice Dialogue Studio <span class="optional">TWO-SPEAKER CONVERSATIONS</span></div>
+        <p class="field-hint">Write one line per turn using <strong>A:</strong> and <strong>B:</strong>. Choose a separate neural voice for each speaker and export the conversation as one WAV file.</p>
+        <label class="field-label" for="dialogue-script">Dialogue script</label>
+        <textarea id="dialogue-script" rows="7" maxlength="2500" placeholder="A: Hello! How are you today?&#10;B: I'm doing well, thank you.&#10;A: Shall we begin our story?&#10;B: Yes, let's begin!"></textarea>
+        <div class="dialogue-script-footer"><span id="dialogue-count">0 / 2,500 characters</span><span>Maximum 6 turns per export</span></div>
+        <div class="dialogue-speakers">
+          <div class="dialogue-speaker"><strong>Speaker A</strong><label for="dialogue-voice-a">Neural voice</label><select id="dialogue-voice-a"><option value="">Loading voices…</option></select></div>
+          <div class="dialogue-speaker"><strong>Speaker B</strong><label for="dialogue-voice-b">Neural voice</label><select id="dialogue-voice-b"><option value="">Loading voices…</option></select></div>
+        </div>
+        <label class="reels-volume-label" for="dialogue-pause">Pause between turns (ms)</label>
+        <input id="dialogue-pause" type="number" min="0" max="3000" step="100" value="400">
+        <button id="dialogue-generate" class="library-button primary" type="button" disabled>Generate dialogue WAV</button>
+        <div id="dialogue-progress" class="field-hint" aria-live="polite">Loading speaker voices…</div>
+        <audio id="dialogue-preview" class="editor-player" controls></audio>
+        <p class="field-hint">Uses the Free MP3 Studio neural voice service. Each turn is generated separately and assembled in your browser. Generation is subject to service rate limits; the final export is WAV.</p>
+      </section>
       <button class="generate-btn" id="generate-btn" type="button"><span>✦</span> Generate speech <span class="arrow">↗</span></button>
       <p class="secure-note"><span>⌑</span> Your text is processed securely and is not stored by SunoText.</p>
       <div id="status" class="status" role="status" aria-live="polite"></div>
