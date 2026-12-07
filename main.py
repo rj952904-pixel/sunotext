@@ -302,8 +302,11 @@ async def write_content(payload: WriterRequest, request: Request):
     body = {
         "model": OPENROUTER_MODEL,
         "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 1200,
+        "max_tokens": 1600,
         "temperature": 0.85,
+        # Ask supported reasoning models to prioritize the final answer instead
+        # of spending the entire output budget on hidden reasoning tokens.
+        "reasoning": {"effort": "none"},
     }
     headers = {
         "Authorization": f"Bearer {OPENROUTER_API_KEY}",
@@ -324,7 +327,7 @@ async def write_content(payload: WriterRequest, request: Request):
     if response.status_code >= 400:
         try:
             provider_payload = response.json()
-            error_data = provider_payload.get("error", {}) if isinstance(provider_payload, dict) else {}
+            error_data = provider_payload.get("error", {})
             provider_message = error_data.get("message", "") if isinstance(error_data, dict) else ""
             provider_code = error_data.get("code", response.status_code) if isinstance(error_data, dict) else response.status_code
         except (ValueError, TypeError):
@@ -346,23 +349,60 @@ async def write_content(payload: WriterRequest, request: Request):
 
     try:
         data = response.json()
-        choice = data["choices"][0]
-        message = choice.get("message", {})
-        generated_text = message.get("content", "")
-        if isinstance(generated_text, list):
-            generated_text = "\n".join(
-                item.get("text", "") for item in generated_text
-                if isinstance(item, dict) and item.get("type") == "text"
-            )
-        generated_text = generated_text.strip() if isinstance(generated_text, str) else ""
-        actual_model = data.get("model") or OPENROUTER_MODEL
-    except (KeyError, IndexError, TypeError, ValueError):
-        generated_text, actual_model = "", OPENROUTER_MODEL
+    except (ValueError, TypeError):
+        logger.warning("OpenRouter returned invalid JSON for writer request")
+        raise HTTPException(status_code=502, detail="The AI service returned an unreadable response. Please try again.")
 
-    if not generated_text:
-        logger.warning("OpenRouter returned no usable writer text")
-        raise HTTPException(status_code=502, detail="The AI service returned an empty draft. Please try again.")
-    return {"text": generated_text, "provider": "OpenRouter", "model": actual_model}
+    request_id = data.get("id", "unknown")
+    actual_model = data.get("model") or OPENROUTER_MODEL
+    provider = data.get("provider", "unknown")
+    choices = data.get("choices") or []
+    choice = choices[0] if choices and isinstance(choices[0], dict) else {}
+    message = choice.get("message") or {}
+    choice_error = choice.get("error")
+    top_error = data.get("error")
+    finish_reason = choice.get("finish_reason", "unknown")
+
+    # OpenRouter can return HTTP 200 for a generation that failed mid-request.
+    if top_error or choice_error or finish_reason == "error":
+        error_info = top_error or choice_error or {}
+        error_message = error_info.get("message", "") if isinstance(error_info, dict) else str(error_info)
+        logger.warning(
+            "OpenRouter writer generation error request_id=%s model=%s provider=%s finish_reason=%s message=%s",
+            request_id, actual_model, provider, finish_reason, str(error_message)[:240]
+        )
+        raise HTTPException(status_code=502, detail="The AI model could not finish this draft. Please try again.")
+
+    generated_text = message.get("content", "")
+    if isinstance(generated_text, list):
+        text_parts = []
+        for item in generated_text:
+            if isinstance(item, dict) and item.get("type") == "text":
+                part = item.get("text", "")
+                if isinstance(part, str) and part.strip():
+                    text_parts.append(part)
+        generated_text = "\\n".join(text_parts)
+    if not isinstance(generated_text, str) or not generated_text.strip():
+        # Log diagnostic metadata only; never log the user's prompt or API key.
+        usage = data.get("usage") or {}
+        logger.warning(
+            "OpenRouter empty writer response request_id=%s model=%s provider=%s finish_reason=%s completion_tokens=%s message_keys=%s",
+            request_id, actual_model, provider, finish_reason,
+            usage.get("completion_tokens"), sorted(message.keys()) if isinstance(message, dict) else []
+        )
+        if finish_reason == "length":
+            detail = "The selected AI model used its response limit before writing the draft. Please try again."
+        elif finish_reason == "tool_calls":
+            detail = "The selected AI model did not return a text draft. Please try again."
+        else:
+            detail = "The AI model returned an empty draft. Please try again."
+        raise HTTPException(status_code=502, detail=detail)
+
+    logger.info(
+        "OpenRouter writer success request_id=%s model=%s provider=%s finish_reason=%s",
+        request_id, actual_model, provider, finish_reason
+    )
+    return {"text": generated_text.strip(), "provider": "OpenRouter", "model": actual_model}
 
 
 if __name__ == "__main__":
