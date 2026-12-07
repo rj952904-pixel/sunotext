@@ -927,6 +927,35 @@ window.addEventListener("unhandledrejection", event => {
  const $=id=>document.getElementById(id),button=$("writer-generate");
  if(!button)return;
  const status=$("writer-status"),output=$("writer-output");
+ const ideaBox=$("writer-ideas"),topicInput=$("writer-topic");
+ const ideas=[
+  "A first love that remains unforgettable even after many years",
+  "A person hiding their pain behind a smile",
+  "Self-respect, confidence and never begging anyone to stay",
+  "A mother’s silent sacrifices and unconditional love",
+  "A late-night conversation with someone you miss",
+  "Turning failure into courage and building a better future",
+  "A friend who slowly becomes a stranger",
+  "The feeling of starting life again after heartbreak",
+  "A dream that feels impossible but is worth chasing",
+  "The beauty of a simple moment with someone special"
+ ];
+ function useIdea(idea){
+  topicInput.value=idea;
+  topicInput.dispatchEvent(new Event("input",{bubbles:true}));
+  topicInput.focus();
+  setStatus("Idea added. Choose your style and generate a draft.","success");
+ }
+ if(ideaBox)ideaBox.addEventListener("click",event=>{
+  const chip=event.target.closest("[data-idea]");
+  if(chip)useIdea(chip.dataset.idea);
+ });
+ const surprise=$("writer-random-idea");
+ if(surprise)surprise.addEventListener("click",()=>{
+  const current=topicInput.value.trim();
+  const choices=ideas.filter(idea=>idea!==current);
+  useIdea(choices[Math.floor(Math.random()*choices.length)]);
+ });
  const setStatus=(message,type="info")=>{status.textContent=message;status.dataset.type=type;};
  async function checkProvider(){
   try{
