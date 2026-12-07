@@ -135,17 +135,67 @@ async function speakWithDevice(text, preview) {
   });
 }
 document.getElementById("provider").addEventListener("change", () => {
-  if (document.getElementById("provider").value === "browser") loadBrowserVoices();
+  const mode = document.getElementById("provider").value;
+  if (mode === "browser") loadBrowserVoices();
+  else if (mode === "edge") loadEdgeVoices();
   else loadVoices();
 });
 document.getElementById("preview-voice").addEventListener("click", () => {
-  if (document.getElementById("provider").value === "browser") {
-    speakWithDevice("Hello! This is a preview of your selected voice.", true).catch(e => showStatus(e.message, "error"));
-  }
+  const mode = document.getElementById("provider").value;
+  if (mode === "browser") speakWithDevice("Hello! This is a preview of your selected voice.", true).catch(e => showStatus(e.message, "error"));
+  else previewGeneratedVoice();
 });
 if (window.speechSynthesis) {
   loadBrowserVoices();
   window.speechSynthesis.addEventListener("voiceschanged", loadBrowserVoices);
+}
+
+
+async function loadEdgeVoices() {
+  voiceHint.textContent = "Loading free neural voices…";
+  try {
+    const response = await fetch("/api/edge-voices");
+    if (!response.ok) throw new Error(await readError(response));
+    const data = await response.json();
+    const lang = document.getElementById("language").value;
+    const prefix = {"English":"en-","Hindi":"hi-","Marathi":"mr-","Spanish":"es-","French":"fr-","German":"de-"}[lang];
+    const voices = data.voices.filter(v => !prefix || v.locale.startsWith(prefix));
+    voiceSelect.innerHTML = "";
+    voices.forEach(v => {
+      const option = document.createElement("option");
+      option.value = v.voice_id;
+      option.textContent = v.name + " · " + v.gender;
+      option.dataset.gender = (v.gender || "").toLowerCase();
+      voiceSelect.appendChild(option);
+    });
+    voiceSelect.disabled = !voices.length;
+    if (voices.length) voiceSelect.value = voices[0].voice_id;
+    voiceHint.textContent = voices.length ? voices.length + " free neural voices for " + lang : "No voices found for " + lang + ".";
+    if (!voices.length) showStatus("Try another language to see available free voices.", "error");
+  } catch (error) {
+    voiceSelect.innerHTML = '<option value="">Free voice list unavailable</option>';
+    voiceSelect.disabled = true;
+    voiceHint.textContent = "Could not load free neural voices.";
+    showStatus(error.message, "error");
+  }
+}
+
+async function previewGeneratedVoice() {
+  const mode = document.getElementById("provider").value;
+  const endpoint = mode === "edge" ? "/api/generate-free" : "/api/generate";
+  try {
+    const response = await fetch(endpoint, {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({text:"Hello! This is a preview of your selected voice.", voice_id:voiceSelect.value, preset:"natural"})});
+    if (!response.ok) throw new Error(await readError(response));
+    const blob = await response.blob();
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+    audioUrl = URL.createObjectURL(blob);
+    const preview = document.getElementById("preview-player");
+    preview.src = audioUrl;
+    preview.classList.remove("hidden");
+    await preview.play();
+    showStatus("Playing voice preview…", "success");
+  } catch (error) { showStatus(error.message, "error"); }
 }
 
 async function loadVoices() {
@@ -205,7 +255,8 @@ generateBtn.addEventListener("click", async () => {
       result.scrollIntoView({behavior: "smooth", block: "nearest"});
       return;
     }
-    const response = await fetch("/api/generate", {
+    const endpoint = provider === "edge" ? "/api/generate-free" : "/api/generate";
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
@@ -236,4 +287,5 @@ generateBtn.addEventListener("click", async () => {
 });
 
 if (document.getElementById("provider").value === "browser") loadBrowserVoices();
+else if (document.getElementById("provider").value === "edge") loadEdgeVoices();
 else loadVoices();
