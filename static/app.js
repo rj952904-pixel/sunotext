@@ -49,6 +49,38 @@ try {
 Object.values(tuning).forEach(control => control.addEventListener("input", updateTuningLabels));
 updateTuningLabels();
 
+
+// Shayari line controls: exact inter-line timing is available in Device voice mode.
+const lineModeControl = document.getElementById("line-mode");
+const linePauseControl = document.getElementById("line-pause");
+const linePauseValue = document.getElementById("line-pause-value");
+function updateLinePauseLabel() {
+  linePauseValue.textContent = linePauseControl.value + " ms";
+  try {
+    localStorage.setItem("sunotext-line-settings", JSON.stringify({
+      lineMode: lineModeControl.checked, pause: Number(linePauseControl.value)
+    }));
+  } catch (_) {}
+}
+try {
+  const savedLineSettings = JSON.parse(localStorage.getItem("sunotext-line-settings") || "null");
+  if (savedLineSettings) {
+    if (typeof savedLineSettings.lineMode === "boolean") lineModeControl.checked = savedLineSettings.lineMode;
+    if (Number.isFinite(savedLineSettings.pause)) linePauseControl.value = Math.min(2000, Math.max(0, savedLineSettings.pause));
+  }
+} catch (_) {}
+linePauseControl.addEventListener("input", updateLinePauseLabel);
+lineModeControl.addEventListener("change", updateLinePauseLabel);
+updateLinePauseLabel();
+document.getElementById("insert-pause").addEventListener("click", () => {
+  const start = scriptBox.selectionStart;
+  const end = scriptBox.selectionEnd;
+  const marker = "…";
+  scriptBox.setRangeText(marker, start, end, "end");
+  scriptBox.dispatchEvent(new Event("input"));
+  scriptBox.focus();
+});
+
 scriptBox.addEventListener("input", () => {
   count.textContent = scriptBox.value.length.toLocaleString() + " / 1,500";
 });
@@ -153,47 +185,44 @@ async function speakWithDevice(text, preview) {
   const selectedName = voiceSelect.value;
   const selectedVoice = voices.find(v => v.name === selectedName);
   const matchingVoice = voices.find(v => v.lang.toLowerCase().startsWith(wantedLang.slice(0,2).toLowerCase()));
-  const utterance = new SpeechSynthesisUtterance(text);
   const voice = selectedVoice && selectedVoice.lang.toLowerCase().startsWith(wantedLang.slice(0,2).toLowerCase())
     ? selectedVoice : matchingVoice;
-  if (voice) {
-    utterance.voice = voice;
-    utterance.lang = voice.lang;
-  } else {
-    utterance.lang = wantedLang;
-  }
   const controls = getTuning();
   const presetRate = selectedPreset === "storytelling" ? 0.92 : selectedPreset === "calm" ? 0.88 : 1;
   const presetPitch = selectedPreset === "romantic" ? 1.08 : 1;
-  utterance.rate = Math.min(2, Math.max(0.1, presetRate * controls.speed));
-  utterance.pitch = Math.min(2, Math.max(0.1, presetPitch * (1 + controls.pitch / 100)));
-  utterance.volume = controls.volume / 100;
-  return new Promise((resolve, reject) => {
-    let started = false;
-    utterance.onstart = () => {
-      started = true;
-      showStatus(preview ? "Playing device voice preview…" : "Speaking with your free device voice…", "success");
-    };
-    utterance.onend = () => {
-      showStatus(preview ? "Preview finished." : "Speech finished. Device mode cannot download an MP3.", "success");
-      resolve();
-    };
-    utterance.onerror = event => {
-      const reason = event.error || "unknown";
-      const hint = reason === "synthesis-failed" || reason === "voice-unavailable"
-        ? " Your phone's speech engine could not load that voice. In Android Settings, install or update Speech Services by Google, then try again."
-        : "";
-      reject(new Error("Device speech error: " + reason + "." + hint));
-    };
-    synth.cancel();
-    synth.resume();
-    // A short delay after cancel helps some Android browsers restart their speech queue.
-    setTimeout(() => {
+  const lineMode = document.getElementById("line-mode").checked;
+  const pauseMs = Number(document.getElementById("line-pause").value);
+  const chunks = lineMode ? text.split(/\\n+/).map(line => line.trim()).filter(Boolean) : [text.trim()];
+  synth.cancel();
+  synth.resume();
+  await new Promise(resolve => setTimeout(resolve, 120));
+  for (let i = 0; i < chunks.length; i++) {
+    await new Promise((resolve, reject) => {
+      const utterance = new SpeechSynthesisUtterance(chunks[i]);
+      if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
+      else { utterance.lang = wantedLang; }
+      utterance.rate = Math.min(2, Math.max(0.1, presetRate * controls.speed));
+      utterance.pitch = Math.min(2, Math.max(0.1, presetPitch * (1 + controls.pitch / 100)));
+      utterance.volume = controls.volume / 100;
+      utterance.onstart = () => {
+        if (i === 0) showStatus(preview ? "Playing device voice preview…" : "Narrating line by line…", "success");
+      };
+      utterance.onend = resolve;
+      utterance.onerror = event => {
+        const reason = event.error || "unknown";
+        const hint = reason === "synthesis-failed" || reason === "voice-unavailable"
+          ? " Install or update Speech Services by Google in Android Settings, then try again."
+          : "";
+        reject(new Error("Device speech error: " + reason + "." + hint));
+      };
       try { synth.speak(utterance); }
-      catch (error) { reject(new Error("Could not start device speech. Try opening SunoText in Chrome.")); }
-    }, 120);
-  });
+      catch (_) { reject(new Error("Could not start device speech. Try opening SunoText in Chrome.")); }
+    });
+    if (i < chunks.length - 1 && pauseMs > 0) await new Promise(resolve => setTimeout(resolve, pauseMs));
+  }
+  showStatus(preview ? "Preview finished." : "Speech finished. Device mode cannot download an MP3.", "success");
 }
+
 document.getElementById("provider").addEventListener("change", () => {
   updateTuningLabels();
   voiceSelect.innerHTML = '<option value="">Loading voices…</option>';
