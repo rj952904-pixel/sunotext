@@ -831,8 +831,8 @@ document.getElementById("language").addEventListener("change", () => {
  }
  function refresh(){
   $("dialogue-count").textContent=script.value.length+" / 2,500 characters";
-  try{const turns=parseDialogue();button.disabled=busy||!voiceA.value||!voiceB.value||!turns.length;}
-  catch(_){button.disabled=true;}
+  // Keep the action available once voices load; show validation on click.
+  button.disabled=busy||!voiceA.value||!voiceB.value;
  }
  script.addEventListener("input",refresh);voiceA.addEventListener("change",refresh);voiceB.addEventListener("change",refresh);
  async function loadSpeakerVoices(){
@@ -845,9 +845,9 @@ document.getElementById("language").addEventListener("change", () => {
     if(voices.length)select.selectedIndex=Math.min(index,voices.length-1);
    });
    if(!voices.length)throw Error("No supported neural voices are available.");
-   setProgress(voices.length+" neural voices loaded. Choose a different voice for each speaker.");
+   setProgress(voices.length+" neural voices loaded. Enter lines starting with A: or B:, then tap Generate dialogue WAV.");
    refresh();
-  }catch(error){voiceA.innerHTML='<option value="">Voice list unavailable</option>';voiceB.innerHTML='<option value="">Voice list unavailable</option>';setProgress(error.message);}
+  }catch(error){voiceA.innerHTML='<option value="">Voice list unavailable</option>';voiceB.innerHTML='<option value="">Voice list unavailable</option>';button.disabled=true;setProgress("Could not load speaker voices: "+error.message+" Refresh the page and try again.");}
  }
  function wavBlob(channels,sampleRate){
   const frames=channels[0].length,n=channels.length,bytes=frames*n*2,buffer=new ArrayBuffer(44+bytes),view=new DataView(buffer);
