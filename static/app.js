@@ -43,7 +43,15 @@ async function readError(response) {
 
 function loadBrowserVoices() {
   const select = document.getElementById("voice");
-  const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+  if (!("speechSynthesis" in window)) {
+    select.innerHTML = '<option value="">Device speech unavailable</option>';
+    select.disabled = true;
+    voiceHint.textContent = "This browser does not support device speech. Open SunoText in Chrome.";
+    document.getElementById("preview-voice").disabled = true;
+    return;
+  }
+  const voices = window.speechSynthesis.getVoices();
+  const previous = select.value;
   select.innerHTML = "";
   voices.forEach(voice => {
     const option = document.createElement("option");
@@ -51,30 +59,80 @@ function loadBrowserVoices() {
     option.textContent = voice.name + " · " + voice.lang;
     select.appendChild(option);
   });
+  if (previous && voices.some(v => v.name === previous)) select.value = previous;
   select.disabled = !voices.length;
-  document.getElementById("voice-hint").textContent = voices.length
+  voiceHint.textContent = voices.length
     ? voices.length + " free device voices available"
-    : "No device voices found. Check your phone's text-to-speech settings.";
-  document.getElementById("preview-voice").disabled = !voices.length;
+    : "Waiting for your phone's speech voices. If none appear, install/enable Google Speech Services.";
+  document.getElementById("preview-voice").disabled = false;
 }
-function speakWithDevice(text, preview) {
+
+function waitForDeviceVoices() {
+  return new Promise(resolve => {
+    const synth = window.speechSynthesis;
+    const existing = synth.getVoices();
+    if (existing.length) return resolve(existing);
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      synth.removeEventListener("voiceschanged", check);
+      resolve(synth.getVoices());
+    };
+    const check = () => { if (synth.getVoices().length) finish(); };
+    synth.addEventListener("voiceschanged", check);
+    setTimeout(finish, 1800);
+  });
+}
+
+async function speakWithDevice(text, preview) {
   if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
-    throw new Error("This browser does not support device speech. Try Chrome.");
+    throw new Error("Device speech is not supported here. Open this website in Google Chrome.");
   }
-  const voices = window.speechSynthesis.getVoices();
-  const voice = voices.find(v => v.name === voiceSelect.value);
-  const utterance = new SpeechSynthesisUtterance(text);
-  if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
+  const synth = window.speechSynthesis;
+  const voices = await waitForDeviceVoices();
   const language = document.getElementById("language").value;
   const languageMap = {"English":"en-US","Hindi":"hi-IN","Marathi":"mr-IN","Spanish":"es-ES","French":"fr-FR","German":"de-DE"};
-  if (!voice && languageMap[language]) utterance.lang = languageMap[language];
+  const wantedLang = languageMap[language] || "en-US";
+  const selectedName = voiceSelect.value;
+  const selectedVoice = voices.find(v => v.name === selectedName);
+  const matchingVoice = voices.find(v => v.lang.toLowerCase().startsWith(wantedLang.slice(0,2).toLowerCase()));
+  const utterance = new SpeechSynthesisUtterance(text);
+  const voice = selectedVoice && selectedVoice.lang.toLowerCase().startsWith(wantedLang.slice(0,2).toLowerCase())
+    ? selectedVoice : matchingVoice;
+  if (voice) {
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
+  } else {
+    utterance.lang = wantedLang;
+  }
   utterance.rate = selectedPreset === "storytelling" ? 0.92 : selectedPreset === "calm" ? 0.88 : 1;
   utterance.pitch = selectedPreset === "romantic" ? 1.08 : 1;
-  utterance.onstart = () => showStatus(preview ? "Playing device voice preview…" : "Speaking with your free device voice…", "success");
-  utterance.onend = () => showStatus(preview ? "Preview finished." : "Speech finished. Device mode plays audio but cannot download an MP3.", "success");
-  utterance.onerror = e => showStatus("Device speech error: " + e.error, "error");
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(utterance);
+  return new Promise((resolve, reject) => {
+    let started = false;
+    utterance.onstart = () => {
+      started = true;
+      showStatus(preview ? "Playing device voice preview…" : "Speaking with your free device voice…", "success");
+    };
+    utterance.onend = () => {
+      showStatus(preview ? "Preview finished." : "Speech finished. Device mode cannot download an MP3.", "success");
+      resolve();
+    };
+    utterance.onerror = event => {
+      const reason = event.error || "unknown";
+      const hint = reason === "synthesis-failed" || reason === "voice-unavailable"
+        ? " Your phone's speech engine could not load that voice. In Android Settings, install or update Speech Services by Google, then try again."
+        : "";
+      reject(new Error("Device speech error: " + reason + "." + hint));
+    };
+    synth.cancel();
+    synth.resume();
+    // A short delay after cancel helps some Android browsers restart their speech queue.
+    setTimeout(() => {
+      try { synth.speak(utterance); }
+      catch (error) { reject(new Error("Could not start device speech. Try opening SunoText in Chrome.")); }
+    }, 120);
+  });
 }
 document.getElementById("provider").addEventListener("change", () => {
   if (document.getElementById("provider").value === "browser") loadBrowserVoices();
@@ -82,8 +140,7 @@ document.getElementById("provider").addEventListener("change", () => {
 });
 document.getElementById("preview-voice").addEventListener("click", () => {
   if (document.getElementById("provider").value === "browser") {
-    try { speakWithDevice("Hello! This is a preview of your selected voice.", true); }
-    catch (e) { showStatus(e.message, "error"); }
+    speakWithDevice("Hello! This is a preview of your selected voice.", true).catch(e => showStatus(e.message, "error"));
   }
 });
 if (window.speechSynthesis) {
@@ -139,7 +196,7 @@ generateBtn.addEventListener("click", async () => {
 
   try {
     if (browserMode) {
-      speakWithDevice(text, false);
+      await speakWithDevice(text, false);
       result.querySelector(".section-kicker").textContent = "FREE DEVICE SPEECH";
       result.querySelector("h3").textContent = "Your speech is playing";
       player.classList.add("hidden");
