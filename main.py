@@ -99,6 +99,9 @@ class FreeSpeechRequest(BaseModel):
     voice_id: str = Field(min_length=3, max_length=100)
     preset: str = Field(default="natural", pattern="^(natural|romantic|storytelling|calm)$")
     language: str = Field(default="English", max_length=30)
+    speed: float = Field(default=1.0, ge=0.7, le=1.2)
+    pitch_hz: int = Field(default=0, ge=-20, le=20)
+    volume: int = Field(default=100, ge=0, le=100)
 
 
 @app.post("/api/generate-free")
@@ -111,9 +114,17 @@ async def generate_free(payload: FreeSpeechRequest, request: Request):
         allowed = {v["ShortName"] for v in available if v.get("Locale", "").startswith(EDGE_SUPPORTED)}
         if payload.voice_id not in allowed:
             raise HTTPException(status_code=400, detail="That voice is not in the supported voice library. Refresh the voice list.")
-        rate = {"natural": "+0%", "romantic": "-5%", "storytelling": "-8%", "calm": "-12%"}[payload.preset]
-        pitch = {"natural": "+0Hz", "romantic": "+2Hz", "storytelling": "+0Hz", "calm": "-2Hz"}[payload.preset]
-        communicator = edge_tts.Communicate(payload.text.strip(), payload.voice_id, rate=rate, pitch=pitch)
+        preset_rate = {"natural": 1.0, "romantic": 0.95, "storytelling": 0.92, "calm": 0.88}[payload.preset]
+        preset_pitch = {"natural": 0, "romantic": 2, "storytelling": 0, "calm": -2}[payload.preset]
+        rate_percent = round((preset_rate * payload.speed - 1) * 100)
+        pitch_value = payload.pitch_hz + preset_pitch
+        volume_percent = payload.volume - 100
+        rate = f"{rate_percent:+d}%"
+        pitch = f"{pitch_value:+d}Hz"
+        volume = f"{volume_percent:+d}%"
+        communicator = edge_tts.Communicate(
+            payload.text.strip(), payload.voice_id, rate=rate, pitch=pitch, volume=volume
+        )
         audio = bytearray()
         async for chunk in communicator.stream():
             if chunk["type"] == "audio":
@@ -152,6 +163,9 @@ class SpeechRequest(BaseModel):
     voice_id: str = Field(min_length=3, max_length=100)
     preset: str = Field(default="natural", pattern="^(natural|romantic|storytelling|calm)$")
     language: str = Field(default="English", max_length=30)
+    speed: float = Field(default=1.0, ge=0.7, le=1.2)
+    pitch_hz: int = Field(default=0, ge=-20, le=20)
+    volume: int = Field(default=100, ge=0, le=100)
 
 
 @app.post("/api/generate")
@@ -176,7 +190,7 @@ async def generate(payload: SpeechRequest, request: Request):
     body = {
         "text": payload.text.strip(),
         "model_id": "eleven_multilingual_v2",
-        "voice_settings": settings[payload.preset],
+        "voice_settings": {**settings[payload.preset], "speed": payload.speed},
     }
     headers = {"xi-api-key": API_KEY, "Content-Type": "application/json", "Accept": "audio/mpeg"}
     try:
