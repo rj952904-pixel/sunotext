@@ -658,3 +658,81 @@ document.getElementById("language").addEventListener("change", () => {
   window.SunoTextAudioLibrary={save};
   render();
 })();
+
+
+// SunoText local audio timeline editor (trim, fades, gain, WAV export).
+(() => {
+  const $ = id => document.getElementById(id);
+  let decoded = null, currentUrl = null, sourceName = "sunotext-audio";
+  const importInput=$("audio-import"), exportButton=$("export-edited-audio");
+  if(!importInput || !exportButton) return;
+  function status(message,type="info"){
+    const node=$("status");
+    if(node){node.textContent=message;node.className="status "+type;}
+  }
+  async function loadFile(file){
+    const AudioContext=window.AudioContext||window.webkitAudioContext;
+    if(!AudioContext) throw new Error("Your browser does not support audio editing.");
+    const context=new AudioContext();
+    try {
+      const bytes=await file.arrayBuffer();
+      decoded=await context.decodeAudioData(bytes.slice(0));
+      sourceName=file.name||"sunotext-audio";
+      $("editor-file-name").textContent=sourceName+" · "+decoded.duration.toFixed(2)+" seconds · "+decoded.numberOfChannels+" channel(s)";
+      $("trim-start").value="0";$("trim-end").value=decoded.duration.toFixed(2);
+      $("fade-in").value="0";$("fade-out").value="0";$("edit-volume").value="100";
+      if(currentUrl)URL.revokeObjectURL(currentUrl);
+      currentUrl=URL.createObjectURL(file);$("editor-player").src=currentUrl;
+      exportButton.disabled=false;
+      status("Audio loaded. Set your trim and fade values, then export WAV.","success");
+    } finally {await context.close();}
+  }
+  importInput.addEventListener("change",async event=>{
+    const file=event.target.files && event.target.files[0];if(!file)return;
+    try{await loadFile(file);}
+    catch(error){decoded=null;exportButton.disabled=true;status("Could not load this audio: "+error.message,"error");}
+  });
+  exportButton.addEventListener("click",()=>{
+    if(!decoded)return;
+    try{
+      const duration=decoded.duration,rate=decoded.sampleRate;
+      const start=Number($("trim-start").value),end=Number($("trim-end").value);
+      const fadeIn=Number($("fade-in").value),fadeOut=Number($("fade-out").value),volume=Number($("edit-volume").value);
+      if(![start,end,fadeIn,fadeOut,volume].every(Number.isFinite))throw new Error("Enter valid numeric values.");
+      if(start<0||end>duration||end<=start)throw new Error("Trim values must be within the audio duration, with end after start.");
+      if(fadeIn<0||fadeOut<0||volume<0||volume>200)throw new Error("Fade values must be non-negative and volume must be between 0 and 200%.");
+      const frameStart=Math.floor(start*rate),frameEnd=Math.floor(end*rate),frames=frameEnd-frameStart,channels=[];
+      if(frames<1)throw new Error("Selected audio segment is too short.");
+      for(let channel=0;channel<decoded.numberOfChannels;channel++){
+        const input=decoded.getChannelData(channel),output=new Float32Array(frames);
+        for(let i=0;i<frames;i++){
+          const t=i/rate,remaining=(frames-1-i)/rate;let gain=volume/100;
+          if(fadeIn>0&&t<fadeIn)gain*=Math.max(0,t/fadeIn);
+          if(fadeOut>0&&remaining<fadeOut)gain*=Math.max(0,remaining/fadeOut);
+          output[i]=input[frameStart+i]*gain;
+        }
+        channels.push(output);
+      }
+      const wav=makeWav(channels,rate),url=URL.createObjectURL(wav),link=document.createElement("a");
+      link.href=url;link.download=cleanName(sourceName.replace(/\.[^.]+$/,""))+"-edited.wav";
+      document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+      status("Edited WAV exported. Your source file remains unchanged.","success");
+    }catch(error){status(error.message,"error");}
+  });
+  function cleanName(name){return String(name).replace(/[^\w-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,60)||"sunotext-audio";}
+  function makeWav(channels,sampleRate){
+    const count=channels[0].length,n=channels.length,dataBytes=count*n*2;
+    const buffer=new ArrayBuffer(44+dataBytes),view=new DataView(buffer);
+    const write=(offset,text)=>{for(let i=0;i<text.length;i++)view.setUint8(offset+i,text.charCodeAt(i));};
+    write(0,"RIFF");view.setUint32(4,36+dataBytes,true);write(8,"WAVE");
+    write(12,"fmt ");view.setUint32(16,16,true);view.setUint16(20,1,true);
+    view.setUint16(22,n,true);view.setUint32(24,sampleRate,true);view.setUint32(28,sampleRate*n*2,true);
+    view.setUint16(32,n*2,true);view.setUint16(34,16,true);write(36,"data");view.setUint32(40,dataBytes,true);
+    let offset=44;
+    for(let i=0;i<count;i++)for(let c=0;c<n;c++){
+      const sample=Math.max(-1,Math.min(1,channels[c][i]));
+      view.setInt16(offset,sample<0?sample*32768:sample*32767,true);offset+=2;
+    }
+    return new Blob([buffer],{type:"audio/wav"});
+  }
+})();
