@@ -87,6 +87,17 @@
         <p id="tuning-note" class="field-hint">These settings are remembered on this device and applied to supported voice providers.</p>
       </div>
 
+      <section class="voiceover-tools" aria-labelledby="voiceover-title">
+        <div class="field-label" id="voiceover-title">Shayari & voiceover tools <span class="optional">LINE-BY-LINE NARRATION</span></div>
+        <label class="line-mode"><input id="line-mode" type="checkbox" checked> Read each line separately in Device voice mode</label>
+        <label class="pause-control" for="line-pause"><span>Pause between lines</span><output id="line-pause-value">600 ms</output></label>
+        <input id="line-pause" type="range" min="0" max="2000" step="100" value="600">
+        <div class="voiceover-actions">
+          <button id="insert-pause" class="text-button" type="button">＋ Insert pause (…) at cursor</button>
+          <span class="field-hint">For downloadable MP3, line breaks are sent to the speech provider; exact pause timing is currently supported in Device voice mode only.</span>
+        </div>
+      </section>
+
       <button class="generate-btn" id="generate-btn" type="button"><span>✦</span> Generate speech <span class="arrow">↗</span></button>
       <p class="secure-note"><span>⌑</span> Your text is processed securely and is not stored by SunoText.</p>
       <div id="status" class="status" role="status" aria-live="polite"></div>
