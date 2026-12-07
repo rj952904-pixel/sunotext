@@ -382,6 +382,7 @@ generateBtn.addEventListener("click", async () => {
 
   isGenerating = true;
   generateBtn.disabled = true;
+  generateBtn.setAttribute("aria-busy", "true");
   generateBtn.innerHTML = '<span class="spinner"></span> Creating your audio…';
   showStatus("Your voice is being generated. This can take a few moments.", "info");
   result.classList.add("hidden");
@@ -402,8 +403,13 @@ generateBtn.addEventListener("click", async () => {
       return;
     }
     const endpoint = selectedProvider === "edge" ? "/api/generate-free" : "/api/generate";
-    const response = await fetch(endpoint, {
+    const controller = new AbortController();
+    const generationTimeout = setTimeout(() => controller.abort(), 120000);
+    let response;
+    try {
+      response = await fetch(endpoint, {
       method: "POST",
+      signal: controller.signal,
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
         text,
@@ -416,7 +422,13 @@ generateBtn.addEventListener("click", async () => {
         emotion: getEmotionSettings().emotion,
         intensity: getEmotionSettings().intensity
       })
-    });
+      });
+    } catch (networkError) {
+      if (networkError.name === "AbortError") throw new Error("Generation timed out. Please try a shorter script or try again.");
+      throw new Error("Could not connect to the speech service. Check your internet connection and try again.");
+    } finally {
+      clearTimeout(generationTimeout);
+    }
     if (!response.ok) throw new Error(await readError(response));
 
     const blob = await response.blob();
@@ -436,6 +448,7 @@ generateBtn.addEventListener("click", async () => {
   } finally {
     isGenerating = false;
     generateBtn.disabled = false;
+    generateBtn.removeAttribute("aria-busy");
     generateBtn.innerHTML = '<span>✦</span> Generate speech <span class="arrow">↗</span>';
   }
 });
