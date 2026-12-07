@@ -1,5 +1,6 @@
 import os
 import time
+import logging
 from collections import defaultdict, deque
 from typing import Deque
 
@@ -9,7 +10,10 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="SunoText API", version="1.1.0")
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("sunotext")
+
+app = FastAPI(title="SunoText API", version="1.2.0")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 API_KEY = os.getenv("ELEVENLABS_API_KEY", "").strip()
@@ -38,13 +42,14 @@ def provider_error(response: httpx.Response) -> HTTPException:
     status = response.status_code
     try:
         payload = response.json()
-        detail = payload.get("detail", {})
+        detail = payload.get("detail", payload.get("message", ""))
         if isinstance(detail, dict):
-            detail = detail.get("message") or detail.get("status")
+            detail = detail.get("message") or detail.get("status") or str(detail)
         if not isinstance(detail, str):
-            detail = ""
+            detail = str(detail) if detail else ""
     except (ValueError, TypeError):
-        detail = ""
+        detail = response.text[:240] if response.text else ""
+    logger.warning("ElevenLabs API returned HTTP %s: %s", status, detail[:300])
 
     if status == 401:
         message = "ElevenLabs rejected the API key. Check that the key is active and correctly configured in Render."
@@ -131,10 +136,12 @@ async def generate(payload: SpeechRequest, request: Request):
                 headers=headers,
                 json=body,
             )
-    except httpx.TimeoutException:
-        raise HTTPException(status_code=504, detail="Audio generation took too long. Try a shorter script or try again later.")
-    except httpx.HTTPError:
-        raise HTTPException(status_code=502, detail="Could not connect to ElevenLabs. Check your connection and try again.")
+    except httpx.TimeoutException as exc:
+        logger.warning("ElevenLabs generation timed out: %s", type(exc).__name__)
+        raise HTTPException(status_code=504, detail="ElevenLabs took too long to generate audio. Try a shorter script or try again later.")
+    except httpx.HTTPError as exc:
+        logger.exception("ElevenLabs connection error during generation")
+        raise HTTPException(status_code=502, detail="SunoText could not connect to ElevenLabs. Check provider availability and try again.")
 
     if response.status_code >= 400:
         raise provider_error(response)
