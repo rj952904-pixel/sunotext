@@ -180,16 +180,49 @@
   $("book-chapters").addEventListener("click",e=>{const b=e.target.closest("[data-book-edit]");if(b){const p=bookParts[Number(b.dataset.bookEdit)];if(p)say(p.title+": "+p.text.slice(0,220)+(p.text.length>220?"…":""),"info");}});
   $("book-generate").addEventListener("click",async()=>{
     const selected=[...$("book-chapters").querySelectorAll("[data-book-index]:checked")].map(x=>bookParts[Number(x.dataset.bookIndex)]).filter(Boolean);
-    if(!selected.length)return say("Select at least one chapter.","error");
-    if(selected.some(x=>x.text.length>1500))return say("Each chapter must be 1,500 characters or fewer. Split long chapters into smaller sections.","error");
+    if(!selected.length)return say("Select at least one prepared chapter first.","error");
+    if(selected.some(x=>x.text.length>1500))return say("A chapter is over 1,500 characters. Split it into shorter sections first.","error");
     const btn=$("book-generate");btn.disabled=true;const files=[];
     try{
-      const list=await voices(),voice=$("book-voice").value||list[0].voice_id;
-      for(let i=0;i<selected.length;i++){say("Generating "+selected[i].title+" ("+(i+1)+"/"+selected.length+")…");const b=await makeAudio(selected[i].text,voice,$("book-preset").value);files.push({name:"chapter-"+String(i+1).padStart(2,"0")+".mp3",blob:b});}
-      if(window.JSZip){const zip=new JSZip();files.forEach(f=>zip.file(f.name,f.blob));zip.file("README.txt","SunoText audiobook chapters. Chapters are separate MP3 files; join them in an audio editor if you need one continuous audiobook.");const out=await zip.generateAsync({type:"blob"});download(out,"sunotext-audiobook.zip");}
-      else files.forEach((f,i)=>setTimeout(()=>download(f.blob,f.name),i*700));
-      say(files.length+" chapter audio file(s) generated. "+(window.JSZip?"Downloaded as one ZIP.":"Downloaded separately because ZIP support is unavailable."),"success");
-    }catch(e){say(e.message,"error");}finally{btn.disabled=false;}
+      // Reuse the voice already loaded into the dropdown. Do not call the remote
+      // voice-list endpoint again on every Generate click.
+      let voice=$("book-voice").value;
+      if(!voice){
+        say("Loading narrator voices…");
+        const list=await voices();fillVoiceSelect($("book-voice"),list);voice=$("book-voice").value||list[0]?.voice_id;
+      }
+      if(!voice)throw Error("No narrator voice is selected. Please choose a voice and try again.");
+      for(let i=0;i<selected.length;i++){
+        say("Generating "+selected[i].title+" ("+(i+1)+"/"+selected.length+")…");
+        const b=await makeAudio(selected[i].text,voice,$("book-preset").value);
+        files.push({name:"chapter-"+String(i+1).padStart(2,"0")+".mp3",blob:b});
+      }
+      if(window.JSZip){
+        const zip=new JSZip();files.forEach(f=>zip.file(f.name,f.blob));
+        zip.file("README.txt","SunoText audiobook chapters. Chapters are separate MP3 files; join them in an audio editor if you need one continuous audiobook.");
+        const out=await zip.generateAsync({type:"blob"});download(out,"sunotext-audiobook.zip");
+      } else {
+        files.forEach((f,i)=>setTimeout(()=>download(f.blob,f.name),i*900));
+      }
+      say(files.length+" chapter audio file(s) generated and downloaded.","success");
+    }catch(e){say("Audiobook generation failed: "+(e.message||"Unknown error")+". Your selected chapters are still saved; you can retry.","error");}
+    finally{btn.disabled=false;}
   });
-  (async()=>{try{const list=await voices();fillVoiceSelect($("book-voice"),list);}catch(e){say("Audiobook voice list: "+e.message,"error");}})();
+  (async()=>{
+    const select=$("book-voice");
+    try{
+      const list=await voices();fillVoiceSelect(select,list);
+      say("Audiobook Maker ready. Prepare chapters, select them, then generate.","success");
+    }catch(e){
+      // Keep the control usable during a temporary voice-catalog outage. These
+      // are valid Edge neural voice IDs; audio still depends on provider uptime.
+      fillVoiceSelect(select,[
+        {voice_id:"hi-IN-SwaraNeural",name:"Swara (Hindi)",locale:"hi-IN"},
+        {voice_id:"hi-IN-MadhurNeural",name:"Madhur (Hindi)",locale:"hi-IN"},
+        {voice_id:"en-US-AriaNeural",name:"Aria (English)",locale:"en-US"},
+        {voice_id:"en-US-GuyNeural",name:"Guy (English)",locale:"en-US"}
+      ]);
+      say("Voice catalogue is temporarily unavailable. Fallback voices are shown; generation still requires the free speech provider to be online.","error");
+    }
+  })();
 })();
