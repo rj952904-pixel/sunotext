@@ -134,6 +134,7 @@
   // 4. Reel editor: browser-local preview and real-time MediaRecorder export when supported.
   let reelVideoUrl=null,reelAudioUrl=null,reelAudioBlob=null;
   const video=$("reel-video"),audio=$("reel-audio"),canvas=$("reel-canvas"),ctx=canvas.getContext("2d");
+  $("reel-volume").addEventListener("input",e=>{$("reel-volume-value").textContent=e.target.value+"%";});
   $("reel-video-file").addEventListener("change",e=>{
     const f=e.target.files&&e.target.files[0];if(!f)return;
     if(reelVideoUrl)URL.revokeObjectURL(reelVideoUrl);
