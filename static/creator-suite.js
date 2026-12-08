@@ -60,9 +60,24 @@
     $("emotion-apply").disabled=false;say("Emotion suggestion ready. You can change it before applying.","success");
   });
   $("emotion-apply").addEventListener("click",()=>{
-    $("emotion").value=$("emotion-choice").value;$("emotion-suite-intensity").value=$("emotion-suite-intensity").value;
-    $("emotion-intensity-value").textContent=$("emotion-suite-intensity").value+"%";
-    say("Expression copied to the main Voice Studio controls.","success");
+    const mainEmotion=$("emotion");
+    const mainIntensity=$("emotion-intensity");
+    const suiteIntensity=$("emotion-suite-intensity");
+    const selectedEmotion=$("emotion-choice").value;
+    const intensity=String(Math.max(0,Math.min(100,Number(suiteIntensity.value)||0)));
+    if(!mainEmotion || !mainIntensity){
+      say("Could not find the main Voice Studio emotion controls. Refresh the page and try again.","error");
+      return;
+    }
+    mainEmotion.value=selectedEmotion;
+    mainIntensity.value=intensity;
+    mainEmotion.dispatchEvent(new Event("change",{bubbles:true}));
+    mainIntensity.dispatchEvent(new Event("input",{bubbles:true}));
+    mainIntensity.dispatchEvent(new Event("change",{bubbles:true}));
+    const output=$("emotion-intensity-value");
+    if(output) output.textContent=intensity+"%";
+    say("Applied "+selectedEmotion+" expression at "+intensity+"% intensity to Voice Studio. Generate your voiceover to hear the change.","success");
+    mainEmotion.scrollIntoView({behavior:"smooth",block:"center"});
   });
 
   // 3. Subtitle designer: break text into readable captions and export SRT/VTT.
