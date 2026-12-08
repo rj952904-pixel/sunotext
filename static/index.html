@@ -329,7 +329,7 @@
           <label class="suite-field">Translation<textarea id="translate-output" rows="6" readonly placeholder="Translation will appear here…"></textarea></label>
         </section>
         <section class="suite-panel" data-suite-panel="book" hidden>
-          <h3>Audiobook Maker</h3><p class="field-hint">Paste text and split it into paragraph-based chapters. Each generated chapter is a separate MP3. Each chapter must be 1,500 characters or fewer; long chapters need splitting before generation.</p>
+          <h3>Audiobook Maker</h3><p class="field-hint">Paste text and split it into sections of up to 1,200 characters. Generate up to 8 selected sections per batch. Audio depends on the free speech provider being online.</p>
           <label class="suite-field">Book or story text<textarea id="book-text" maxlength="30000" placeholder="Paste your story. Separate chapters with blank lines…"></textarea></label>
           <div class="suite-actions"><button id="book-split" class="library-button" type="button">Prepare chapters</button></div>
           <div id="book-chapters" class="book-chapters"></div>
@@ -354,6 +354,6 @@
   <footer><span>© 2026 SunoText</span><span>Words become sound.</span></footer>
   <script src="/static/app.js?v=creator-suite-20261208"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous"></script>
-  <script src="/static/creator-suite.js?v=20261208-audiobook-fix2"></script>
+  <script src="/static/creator-suite.js?v=20261208-media-fix1"></script>
 </body>
 </html>
