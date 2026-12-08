@@ -10,10 +10,18 @@
   const download = (blob,name) => { const u=blobUrl(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000); };
   const escapeHtml = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   async function voices() {
-    const r=await fetch("/api/edge-voices",{cache:"no-store"});
-    if(!r.ok) throw Error("Neural voice list unavailable (HTTP "+r.status+").");
-    const d=await r.json(); if(!Array.isArray(d.voices)||!d.voices.length) throw Error("No supported neural voices are available.");
-    return d.voices;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),12000);
+    try {
+      const r=await fetch("/api/edge-voices",{cache:"no-store",signal:controller.signal});
+      if(!r.ok) throw Error("Neural voice service is temporarily unavailable (HTTP "+r.status+"). Try again later.");
+      const d=await r.json();
+      if(!Array.isArray(d.voices)||!d.voices.length) throw Error("No supported neural voices are available right now.");
+      return d.voices;
+    } catch(e) {
+      if(e.name==="AbortError") throw Error("Voice list timed out. The free voice provider may be busy; other Creator Suite tools can still be used.");
+      throw e;
+    } finally { clearTimeout(timer); }
   }
   async function makeAudio(text,voice,preset="natural") {
     const r=await fetch("/api/generate-free",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,voice_id:voice,preset,language:"Other / multilingual",speed:1,pitch_hz:0,volume:100,emotion:"neutral",intensity:50})});
@@ -27,19 +35,36 @@
     root.querySelectorAll("[data-suite-panel]").forEach(p=>p.hidden=p.dataset.suitePanel!==btn.dataset.suiteTab);
   }));
 
-  // 1. Voice Comparison Lab: same text, multiple neural voices, individual previews.
+  // 1. Voice Comparison Lab. Bind the button BEFORE loading remote voices so a slow
+  // provider cannot leave the visible button without a click handler.
+  const compareText=$("compare-text"),compareSelect=$("compare-voices"),compareGo=$("compare-generate"),compareOut=$("compare-results");
+  compareGo.addEventListener("click",async()=>{
+    const chosen=[...compareSelect.selectedOptions].map(o=>o.value).slice(0,3);
+    const script=compareText.value.trim();
+    if(!script)return say("Enter a sample script first.","error");
+    if(!chosen.length)return say("No voices are loaded yet. The free voice provider may be unavailable; try again later.","error");
+    compareGo.disabled=true;compareOut.replaceChildren();
+    try {
+      for(let i=0;i<chosen.length;i++){
+        say("Generating voice "+(i+1)+" of "+chosen.length+"…");
+        const b=await makeAudio(script,chosen[i]);
+        const url=blobUrl(b),card=document.createElement("div");card.className="suite-result-card";
+        const option=[...compareSelect.options].find(o=>o.value===chosen[i]);
+        const title=document.createElement("strong");title.textContent=option?.textContent||chosen[i];
+        const audio=document.createElement("audio");audio.controls=true;audio.src=url;
+        const a=document.createElement("a");a.href=url;a.download="sunotext-voice-"+(i+1)+".mp3";a.textContent="Download MP3";
+        card.append(title,audio,a);compareOut.append(card);
+      }
+      say("Voice comparison samples are ready. Listen and choose your favourite.","success");
+    } catch(e){say(e.message||"Voice comparison failed.","error");}
+    finally{compareGo.disabled=false;}
+  });
   (async()=>{
-    const text=$("compare-text"),select=$("compare-voices"),go=$("compare-generate"),out=$("compare-results");
-    try {const list=await voices();list.forEach(v=>{const o=document.createElement("option");o.value=v.voice_id;o.textContent=(v.name||v.voice_id)+" · "+v.locale;select.append(o);});}
-    catch(e){say("Voice Lab: "+e.message,"error");}
-    go.addEventListener("click",async()=>{
-      const chosen=[...select.selectedOptions].map(o=>o.value).slice(0,3),script=text.value.trim();
-      if(!script)return say("Enter a sample script first.","error");
-      if(!chosen.length)return say("Select at least one voice. Hold Ctrl or use multi-select to choose up to three.","error");
-      go.disabled=true;out.replaceChildren();
-      try {for(let i=0;i<chosen.length;i++){say("Generating voice "+(i+1)+" of "+chosen.length+"…");const b=await makeAudio(script,chosen[i]);const url=blobUrl(b),card=document.createElement("div");card.className="suite-result-card";const title=document.createElement("strong");title.textContent=select.options[select.selectedIndex]?.textContent||chosen[i];const audio=document.createElement("audio");audio.controls=true;audio.src=url;const a=document.createElement("a");a.href=url;a.download="sunotext-voice-"+(i+1)+".mp3";a.textContent="Download MP3";card.append(title,audio,a);out.append(card);}say("Voice comparison samples are ready. Listen and choose your favourite.","success");}
-      catch(e){say(e.message,"error");}finally{go.disabled=false;}
-    });
+    try {
+      const list=await voices();
+      list.forEach(v=>{const o=document.createElement("option");o.value=v.voice_id;o.textContent=(v.name||v.voice_id)+" · "+v.locale;compareSelect.append(o);});
+      say("Voice Lab ready. Choose up to three voices.","success");
+    } catch(e) { say("Voice Lab: "+e.message+" Other local tools remain available.","error"); }
   })();
 
   // 2. Emotion detection: transparent, editable heuristic, not a claim of human-level understanding.
