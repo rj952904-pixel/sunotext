@@ -316,6 +316,7 @@
           <label class="suite-field">Voiceover audio<input id="reel-audio-file" type="file" accept="audio/*"></label><audio id="reel-audio" controls style="width:100%"></audio>
           <div class="suite-actions"><button id="reel-use-latest" class="library-button" type="button">Use latest Studio audio</button></div>
           <label class="suite-field">Caption overlay<input id="reel-caption" maxlength="180" placeholder="Your short caption"></label>
+          <label class="suite-field">Caption animation<select id="reel-caption-animation"><option value="static">Static captions</option><option value="word-highlight">Word-by-word highlight</option></select></label>
           <div class="writer-grid"><label>Export format<select id="reel-ratio"><option value="portrait">Vertical 9:16 (Reels / Shorts)</option><option value="square">Square 1:1</option><option value="landscape">Landscape 16:9</option></select></label><label>Video fit<select id="reel-fit"><option value="cover">Fill frame (crop edges)</option><option value="contain">Fit entire video (may show bars)</option></select></label><label>Caption position<select id="reel-caption-position"><option value="bottom">Bottom</option><option value="middle">Middle</option><option value="top">Top</option></select></label><label>Voiceover volume <span id="reel-volume-value">100%</span><input id="reel-volume" type="range" min="0" max="100" value="100"></label></div>
           <label class="suite-field">Caption font size<input id="reel-font" type="number" min="20" max="64" value="38"></label>
           <label class="suite-field">Maximum export seconds<input id="reel-duration" type="number" min="1" max="60" value="30"></label>
@@ -355,6 +356,6 @@
   <footer><span>© 2026 SunoText</span><span>Words become sound.</span></footer>
   <script src="/static/app.js?v=creator-suite-20261208"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous"></script>
-  <script src="/static/creator-suite.js?v=20261208-mp4-export1"></script>
+  <script src="/static/creator-suite.js?v=20261208-word-highlight1"></script>
 </body>
 </html>
