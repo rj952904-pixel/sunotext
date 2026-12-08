@@ -1,0 +1,155 @@
+/* SunoText Creator Suite: Voice Lab, Emotion, Subtitles, Reel Export, Translation, Audiobooks */
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const root = $("creator-suite");
+  if (!root) return;
+  const status = $("suite-status");
+  const say = (msg, kind="info") => { status.textContent=msg; status.dataset.kind=kind; };
+  const blobUrl = blob => URL.createObjectURL(blob);
+  const download = (blob,name) => { const u=blobUrl(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000); };
+  const escapeHtml = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  async function voices() {
+    const r=await fetch("/api/edge-voices",{cache:"no-store"});
+    if(!r.ok) throw Error("Neural voice list unavailable (HTTP "+r.status+").");
+    const d=await r.json(); if(!Array.isArray(d.voices)||!d.voices.length) throw Error("No supported neural voices are available.");
+    return d.voices;
+  }
+  async function makeAudio(text,voice,preset="natural") {
+    const r=await fetch("/api/generate-free",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,voice_id:voice,preset,language:"Other / multilingual",speed:1,pitch_hz:0,volume:100,emotion:"neutral",intensity:50})});
+    if(!r.ok){let d={};try{d=await r.json()}catch(_){}throw Error(d.detail||"Speech generation failed (HTTP "+r.status+").");}
+    const b=await r.blob();if(!b.size)throw Error("Speech service returned an empty audio file.");return b;
+  }
+  function fillVoiceSelect(select,list) { select.replaceChildren();list.forEach(v=>{const o=document.createElement("option");o.value=v.voice_id;o.textContent=(v.name||v.voice_id)+" · "+(v.locale||"");select.append(o);}); }
+  // Feature navigation
+  root.querySelectorAll("[data-suite-tab]").forEach(btn=>btn.addEventListener("click",()=>{
+    root.querySelectorAll("[data-suite-tab]").forEach(b=>b.classList.toggle("active",b===btn));
+    root.querySelectorAll("[data-suite-panel]").forEach(p=>p.hidden=p.dataset.suitePanel!==btn.dataset.suiteTab);
+  }));
+
+  // 1. Voice Comparison Lab: same text, multiple neural voices, individual previews.
+  (async()=>{
+    const text=$("compare-text"),select=$("compare-voices"),go=$("compare-generate"),out=$("compare-results");
+    try {const list=await voices();list.forEach(v=>{const o=document.createElement("option");o.value=v.voice_id;o.textContent=(v.name||v.voice_id)+" · "+v.locale;select.append(o);});}
+    catch(e){say("Voice Lab: "+e.message,"error");}
+    go.addEventListener("click",async()=>{
+      const chosen=[...select.selectedOptions].map(o=>o.value).slice(0,3),script=text.value.trim();
+      if(!script)return say("Enter a sample script first.","error");
+      if(!chosen.length)return say("Select at least one voice. Hold Ctrl or use multi-select to choose up to three.","error");
+      go.disabled=true;out.replaceChildren();
+      try {for(let i=0;i<chosen.length;i++){say("Generating voice "+(i+1)+" of "+chosen.length+"…");const b=await makeAudio(script,chosen[i]);const url=blobUrl(b),card=document.createElement("div");card.className="suite-result-card";const title=document.createElement("strong");title.textContent=select.options[select.selectedIndex]?.textContent||chosen[i];const audio=document.createElement("audio");audio.controls=true;audio.src=url;const a=document.createElement("a");a.href=url;a.download="sunotext-voice-"+(i+1)+".mp3";a.textContent="Download MP3";card.append(title,audio,a);out.append(card);}say("Voice comparison samples are ready. Listen and choose your favourite.","success");}
+      catch(e){say(e.message,"error");}finally{go.disabled=false;}
+    });
+  })();
+
+  // 2. Emotion detection: transparent, editable heuristic, not a claim of human-level understanding.
+  $("emotion-detect").addEventListener("click",()=>{
+    const t=$("emotion-text").value.trim();if(!t)return say("Paste text to analyze first.","error");
+    const rules=[
+      ["romantic",/\b(love|miss you|heart|beloved|romance|kiss|forever|मोहब्बत|प्यार|इश्क|प्रेम|आठवण)\b/i],
+      ["sad",/\b(sad|alone|pain|tears|lost|broken|goodbye|दर्द|अकेला|आंसू|तन्हा|दुःख|विरह)\b/i],
+      ["happy",/\b(happy|joy|smile|celebrate|wonderful|खुशी|हँसी|आनंद|आनंदी)\b/i],
+      ["motivational",/\b(achieve|dream|success|believe|strong|never give up|जीत|सपना|हिम्मत|यश|ध्येय)\b/i],
+      ["dramatic",/[!?]{2,}|\b(secret|truth|shock|danger|सच|राज|खतरा|धक्का)\b/i],
+      ["calm",/\b(peace|breathe|quiet|relax|nature|शांति|सुकून|शांत|निसर्ग)\b/i]
+    ];
+    const scores=rules.map(([name,re])=>({name,score:(t.match(new RegExp(re.source,"gi"))||[]).length}));
+    scores.sort((a,b)=>b.score-a.score);const winner=scores[0].score?scores[0].name:"neutral";
+    $("emotion-result").textContent="Suggested expression: "+winner[0].toUpperCase()+winner.slice(1)+". This is a simple keyword-based suggestion; review it yourself.";
+    $("emotion-choice").value=winner;$("emotion-intensity").value=winner==="neutral"?35:65;
+    $("emotion-apply").disabled=false;say("Emotion suggestion ready. You can change it before applying.","success");
+  });
+  $("emotion-apply").addEventListener("click",()=>{
+    $("emotion").value=$("emotion-choice").value;$("emotion-intensity").value=$("emotion-intensity").value;
+    $("emotion-intensity-value").textContent=$("emotion-intensity").value+"%";
+    say("Expression copied to the main Voice Studio controls.","success");
+  });
+
+  // 3. Subtitle designer: break text into readable captions and export SRT/VTT.
+  let subtitleRows=[];
+  const timecode=s=>{const ms=Math.max(0,Math.round(s*1000)),h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),sec=Math.floor(ms%60000/1000),mill=ms%1000;return [h,m,sec].map(n=>String(n).padStart(2,"0")).join(":")+","+String(mill).padStart(3,"0");};
+  $("subtitle-build").addEventListener("click",()=>{
+    const text=$("designer-script").value.trim();if(!text)return say("Enter subtitle text first.","error");
+    const max=Math.max(12,Math.min(90,Number($("designer-max").value)||36)),dur=Math.max(.6,Math.min(30,Number($("designer-duration").value)||2.8)),gap=Math.max(0,Math.min(3,Number($("designer-gap").value)||0));
+    const words=text.replace(/\r/g,"").split(/\s+/);const lines=[];let line="";
+    words.forEach(w=>{if((line+" "+w).trim().length>max&&line){lines.push(line);line=w;}else line=(line+" "+w).trim();});if(line)lines.push(line);
+    let cursor=0;subtitleRows=lines.map((caption,i)=>{const seconds=Math.max(dur,caption.split(/\s+/).length/2.7);const row={i:i+1,start:cursor,end:cursor+seconds,text:caption};cursor+=seconds+gap;return row;});
+    const style=$("designer-style").value,preview=$("subtitle-visual");preview.innerHTML=subtitleRows.slice(0,4).map(x=>'<div class="subtitle-sample '+style+'">'+escapeHtml(x.text)+'</div>').join("");
+    $("subtitle-count").textContent=subtitleRows.length+" captions · "+cursor.toFixed(1)+" seconds estimated";
+    $("subtitle-download").disabled=false;say("Subtitle preview built. Check timing against your actual audio.","success");
+  });
+  $("subtitle-download").addEventListener("click",()=>{
+    if(!subtitleRows.length)return;
+    const srt=subtitleRows.map(x=>x.i+"\n"+timecode(x.start)+" --> "+timecode(x.end)+"\n"+x.text).join("\n\n")+"\n";
+    download(new Blob([srt],{type:"application/x-subrip;charset=utf-8"}),"sunotext-subtitles.srt");
+  });
+  $("subtitle-use-main").addEventListener("click",()=>{if(subtitleRows.length){$("script").value=subtitleRows.map(x=>x.text).join("\n");$("script").dispatchEvent(new Event("input",{bubbles:true}));say("Subtitle text copied to the main Voice Studio.","success");}});
+
+  // 4. Reel editor: browser-local preview and real-time MediaRecorder export when supported.
+  let reelVideoUrl=null,reelAudioUrl=null,reelAudioBlob=null;
+  const video=$("reel-video"),audio=$("reel-audio"),canvas=$("reel-canvas"),ctx=canvas.getContext("2d");
+  $("reel-video-file").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;if(reelVideoUrl)URL.revokeObjectURL(reelVideoUrl);reelVideoUrl=blobUrl(f);video.src=reelVideoUrl;video.load();});
+  $("reel-audio-file").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;reelAudioBlob=f;if(reelAudioUrl)URL.revokeObjectURL(reelAudioUrl);reelAudioUrl=blobUrl(f);audio.src=reelAudioUrl;audio.load();});
+  $("reel-use-latest").addEventListener("click",()=>{const src=$("audio-player").src;if(!src)return say("Generate a voiceover in the main studio first.","error");fetch(src).then(r=>r.blob()).then(b=>{reelAudioBlob=b;if(reelAudioUrl)URL.revokeObjectURL(reelAudioUrl);reelAudioUrl=blobUrl(b);audio.src=reelAudioUrl;return audio.play().catch(()=>{});}).then(()=>say("Latest generated voiceover loaded.","success")).catch(e=>say("Could not load the latest audio: "+e.message,"error"));});
+  $("reel-export").addEventListener("click",async()=>{
+    if(!video.src||!video.videoWidth)return say("Choose a video file and wait for its preview to load.","error");
+    if(!reelAudioBlob)return say("Choose an audio file or load your latest voiceover.","error");
+    if(!window.MediaRecorder||!canvas.captureStream)return say("This browser cannot export video. Use Chrome on desktop or export audio and subtitles separately.","error");
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return say("Audio mixing is not supported in this browser.","error");
+    const btn=$("reel-export");btn.disabled=true;
+    let ac,recorder,stream;
+    try{
+      const duration=Math.min(video.duration||0,Number($("reel-duration").value)||video.duration||0);if(!Number.isFinite(duration)||duration<=0)throw Error("Video duration is unavailable.");
+      const max= Math.min(60,duration);canvas.width=720;canvas.height=1280;
+      ac=new AC();const audioEl=new Audio(reelAudioUrl);audioEl.crossOrigin="anonymous";audioEl.loop=true;
+      const source=ac.createMediaElementSource(audioEl),dest=ac.createMediaStreamDestination();source.connect(dest);source.connect(ac.destination);
+      stream=canvas.captureStream(30);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+      const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(t=>MediaRecorder.isTypeSupported(t));
+      if(!mime)throw Error("No supported WebM recording format is available in this browser.");
+      recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:3500000});const chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+      const done=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:mime}));recorder.onerror=()=>reject(Error("Video recording failed."));});
+      const caption=$("reel-caption").value.trim(),font=Math.max(20,Math.min(64,Number($("reel-font").value)||38));
+      const draw=()=>{ctx.fillStyle="#080b12";ctx.fillRect(0,0,canvas.width,canvas.height);const vw=video.videoWidth,vh=video.videoHeight,scale=Math.max(canvas.width/vw,canvas.height/vh),w=vw*scale,h=vh*scale;ctx.drawImage(video,(canvas.width-w)/2,(canvas.height-h)/2,w,h);if(caption){ctx.font="700 "+font+"px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineWidth=7;ctx.strokeStyle="rgba(0,0,0,.85)";ctx.fillStyle="#fff";const words=caption.split(/\s+/),lines=[];let line="";words.forEach(word=>{const test=(line+" "+word).trim();if(ctx.measureText(test).width>canvas.width-70&&line){lines.push(line);line=word;}else line=test;});if(line)lines.push(line);const y=canvas.height*.78-(lines.length-1)*font*.62;lines.forEach((l,i)=>{ctx.strokeText(l,canvas.width/2,y+i*font*1.25);ctx.fillText(l,canvas.width/2,y+i*font*1.25);});}};
+      await ac.resume();video.currentTime=0;audioEl.currentTime=0;await video.play();await audioEl.play();recorder.start(250);
+      const started=performance.now();await new Promise(resolve=>{const tick=()=>{draw();if(video.ended||video.currentTime>=max||performance.now()-started>max*1000){video.pause();audioEl.pause();recorder.stop();resolve();}else requestAnimationFrame(tick);};tick();});
+      const result=await done;download(result,"sunotext-reel.webm");say("Reel exported as WebM. Check the file before posting; use MP4 conversion if your platform requires MP4.","success");
+    }catch(e){if(recorder&&recorder.state!=="inactive")recorder.stop();say("Reel export: "+e.message,"error");}
+    finally{if(ac)await ac.close().catch(()=>{});if(stream)stream.getTracks().forEach(t=>t.stop());btn.disabled=false;}
+  });
+
+  // 5. Translation via server-side OpenRouter; key remains on the server.
+  $("translate-run").addEventListener("click",async()=>{
+    const text=$("translate-input").value.trim();if(!text)return say("Enter text to translate.","error");
+    const btn=$("translate-run");btn.disabled=true;say("Translating…");
+    try{const r=await fetch("/api/translate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,target_language:$("translate-language").value})});const d=await r.json();if(!r.ok)throw Error(d.detail||"Translation failed.");$("translate-output").value=d.text||"";say("Translation ready. Review it before using it in a public post.","success");}
+    catch(e){say(e.message,"error");}finally{btn.disabled=false;}
+  });
+  $("translate-to-main").addEventListener("click",()=>{if($("translate-output").value.trim()){$("script").value=$("translate-output").value;$("script").dispatchEvent(new Event("input",{bubbles:true}));say("Translated text copied to the main Voice Studio.","success");}});
+
+  // 6. Audiobook maker: split chapters and generate one MP3 per chapter; ZIP via JSZip.
+  let bookParts=[];
+  $("book-split").addEventListener("click",()=>{
+    const raw=$("book-text").value.trim();if(!raw)return say("Paste your book or story first.","error");
+    const chunks=raw.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean);
+    const chapters=chunks.length>1?chunks:raw.match(/[\s\S]{1,1200}(?:\s|$)/g)||[];
+    bookParts=chapters.map((text,i)=>({title:"Chapter "+(i+1),text})).filter(x=>x.text);
+    if(bookParts.length>30)bookParts=bookParts.slice(0,30);
+    $("book-chapters").innerHTML=bookParts.map((x,i)=>'<div class="book-chapter"><label><input type="checkbox" checked data-book-index="'+i+'"> '+escapeHtml(x.title)+' · '+x.text.length+' characters</label><button type="button" class="library-button" data-book-edit="'+i+'">Preview</button></div>').join("");
+    $("book-generate").disabled=!bookParts.length;say(bookParts.length+" chapter(s) prepared. Select chapters to generate.","success");
+  });
+  $("book-chapters").addEventListener("click",e=>{const b=e.target.closest("[data-book-edit]");if(b){const p=bookParts[Number(b.dataset.bookEdit)];if(p)say(p.title+": "+p.text.slice(0,220)+(p.text.length>220?"…":""),"info");}});
+  $("book-generate").addEventListener("click",async()=>{
+    const selected=[...$("book-chapters").querySelectorAll("[data-book-index]:checked")].map(x=>bookParts[Number(x.dataset.bookIndex)]).filter(Boolean);
+    if(!selected.length)return say("Select at least one chapter.","error");
+    if(selected.some(x=>x.text.length>1500))return say("Each chapter must be 1,500 characters or fewer. Split long chapters into smaller sections.","error");
+    const btn=$("book-generate");btn.disabled=true;const files=[];
+    try{
+      const list=await voices(),voice=$("book-voice").value||list[0].voice_id;
+      for(let i=0;i<selected.length;i++){say("Generating "+selected[i].title+" ("+(i+1)+"/"+selected.length+")…");const b=await makeAudio(selected[i].text,voice,$("book-preset").value);files.push({name:"chapter-"+String(i+1).padStart(2,"0")+".mp3",blob:b});}
+      if(window.JSZip){const zip=new JSZip();files.forEach(f=>zip.file(f.name,f.blob));zip.file("README.txt","SunoText audiobook chapters. Chapters are separate MP3 files; join them in an audio editor if you need one continuous audiobook.");const out=await zip.generateAsync({type:"blob"});download(out,"sunotext-audiobook.zip");}
+      else files.forEach((f,i)=>setTimeout(()=>download(f.blob,f.name),i*700));
+      say(files.length+" chapter audio file(s) generated. "+(window.JSZip?"Downloaded as one ZIP.":"Downloaded separately because ZIP support is unavailable."),"success");
+    }catch(e){say(e.message,"error");}finally{btn.disabled=false;}
+  });
+  (async()=>{try{const list=await voices();fillVoiceSelect($("book-voice"),list);}catch(e){say("Audiobook voice list: "+e.message,"error");}})();
+})();
