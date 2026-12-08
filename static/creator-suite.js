@@ -151,29 +151,116 @@
   });
   $("reel-use-latest").addEventListener("click",()=>{const src=$("audio-player").src;if(!src)return say("Generate a voiceover in the main studio first.","error");fetch(src).then(r=>r.blob()).then(b=>{reelAudioBlob=b;if(reelAudioUrl)URL.revokeObjectURL(reelAudioUrl);reelAudioUrl=blobUrl(b);audio.src=reelAudioUrl;return audio.play().catch(()=>{});}).then(()=>say("Latest generated voiceover loaded.","success")).catch(e=>say("Could not load the latest audio: "+e.message,"error"));});
   $("reel-export").addEventListener("click",async()=>{
-    if(!video.src||!video.videoWidth||!Number.isFinite(video.duration))return say("Choose a supported video and wait until its preview and duration finish loading.","error");
-    if(!reelAudioBlob)return say("Choose an audio file or load your latest voiceover.","error");
-    if(!window.MediaRecorder||!canvas.captureStream||!ctx)return say("Video export is not supported in this browser. Try the latest Chrome browser; subtitles and audiobook downloads work separately.","error");
-    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return say("Audio mixing is not supported in this browser.","error");
-    const btn=$("reel-export");btn.disabled=true;
-    let ac,recorder,stream;
+    if(!video.src||!video.videoWidth||!Number.isFinite(video.duration)||video.duration<=0)return say("Choose a supported video and wait until its preview and duration finish loading.","error");
+    if(!reelAudioBlob||!reelAudioUrl)return say("Choose an audio file or load your latest voiceover.","error");
+    if(!window.MediaRecorder||!canvas.captureStream||!ctx)return say("This browser does not support canvas video recording. Try an updated Chrome browser; SRT export is separate.","error");
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return say("This browser does not support audio mixing for video export.","error");
+    const btn=$("reel-export");btn.disabled=true;btn.textContent="Preparing export…";
+    let ac=null,recorder=null,stream=null,raf=0,stopTimer=0;
     try{
-      const requested=Number($("reel-duration").value);const duration=Math.min(video.duration,Number.isFinite(requested)&&requested>0?requested:video.duration);if(!Number.isFinite(duration)||duration<=0)throw Error("Video duration is unavailable. Re-select the video and wait for it to load.");
-      const max=Math.min(60,duration);const ratio=$("reel-ratio").value;const dimensions=ratio==="square"?[1080,1080]:ratio==="landscape"?[1280,720]:[720,1280];canvas.width=dimensions[0];canvas.height=dimensions[1];
-      ac=new AC();const audioEl=new Audio(reelAudioUrl);audioEl.crossOrigin="anonymous";audioEl.loop=true;
-      const source=ac.createMediaElementSource(audioEl),gain=ac.createGain(),dest=ac.createMediaStreamDestination();gain.gain.value=Math.max(0,Math.min(1,Number($("reel-volume").value)/100));source.connect(gain);gain.connect(dest);gain.connect(ac.destination);
-      stream=canvas.captureStream(30);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
-      const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(t=>MediaRecorder.isTypeSupported(t));
-      if(!mime)throw Error("No supported WebM recording format is available in this browser.");
-      recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:3500000});const chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-      const done=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:mime}));recorder.onerror=()=>reject(Error("Video recording failed."));});
-      const caption=$("reel-caption").value.trim(),font=Math.max(20,Math.min(64,Number($("reel-font").value)||38)),position=$("reel-caption-position").value,fit=$("reel-fit").value;
-      const draw=()=>{ctx.fillStyle="#080b12";ctx.fillRect(0,0,canvas.width,canvas.height);const vw=video.videoWidth,vh=video.videoHeight,scale=(fit==="contain"?Math.min:Math.max)(canvas.width/vw,canvas.height/vh),w=vw*scale,h=vh*scale;ctx.drawImage(video,(canvas.width-w)/2,(canvas.height-h)/2,w,h);if(caption){ctx.font="700 "+font+"px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineWidth=7;ctx.strokeStyle="rgba(0,0,0,.85)";ctx.fillStyle="#fff";const words=caption.split(/\s+/),lines=[];let line="";words.forEach(word=>{const test=(line+" "+word).trim();if(ctx.measureText(test).width>canvas.width-70&&line){lines.push(line);line=word;}else line=test;});if(line)lines.push(line);const step=font*1.25,block=(lines.length-1)*step,center=position==="top"?canvas.height*.16+block/2:position==="middle"?canvas.height*.5:canvas.height*.82-block/2,y=center-block/2;lines.forEach((l,i)=>{ctx.strokeText(l,canvas.width/2,y+i*step);ctx.fillText(l,canvas.width/2,y+i*step);});}};
-      await ac.resume();video.currentTime=0;audioEl.currentTime=0;await Promise.all([video.play(),audioEl.play()]);recorder.start(250);
-      const started=performance.now();await new Promise(resolve=>{const tick=()=>{draw();if(video.ended||video.currentTime>=max||performance.now()-started>max*1000){video.pause();audioEl.pause();recorder.stop();resolve();}else requestAnimationFrame(tick);};tick();});
-      const result=await done;download(result,"sunotext-reel.webm");say("Reel exported as WebM. Check the file before posting; use MP4 conversion if your platform requires MP4.","success");
-    }catch(e){if(recorder&&recorder.state!=="inactive")recorder.stop();say("Reel export: "+e.message,"error");}
-    finally{if(ac)await ac.close().catch(()=>{});if(stream)stream.getTracks().forEach(t=>t.stop());btn.disabled=false;}
+      const requested=Number($("reel-duration").value);
+      const max=Math.min(60,video.duration,Number.isFinite(requested)&&requested>0?requested:video.duration);
+      if(!Number.isFinite(max)||max<=0)throw Error("Video duration is unavailable. Re-select the video and wait for it to load.");
+      const ratio=$("reel-ratio").value;
+      const dimensions=ratio==="square"?[1080,1080]:ratio==="landscape"?[1280,720]:[720,1280];
+      canvas.width=dimensions[0];canvas.height=dimensions[1];
+
+      const caption=$("reel-caption").value.trim();
+      const font=Math.max(20,Math.min(64,Number($("reel-font").value)||38));
+      const position=$("reel-caption-position").value,fit=$("reel-fit").value;
+      const draw=()=>{
+        ctx.fillStyle="#080b12";ctx.fillRect(0,0,canvas.width,canvas.height);
+        if(video.readyState>=2&&video.videoWidth&&video.videoHeight){
+          const vw=video.videoWidth,vh=video.videoHeight;
+          const scale=(fit==="contain"?Math.min:Math.max)(canvas.width/vw,canvas.height/vh);
+          const w=vw*scale,h=vh*scale;
+          ctx.drawImage(video,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
+        }
+        if(caption){
+          ctx.font="700 "+font+"px Arial";ctx.textAlign="center";ctx.textBaseline="middle";
+          ctx.lineWidth=7;ctx.strokeStyle="rgba(0,0,0,.85)";ctx.fillStyle="#fff";
+          const words=caption.split(/\s+/),lines=[];let line="";
+          words.forEach(word=>{const test=(line+" "+word).trim();if(ctx.measureText(test).width>canvas.width-70&&line){lines.push(line);line=word;}else line=test;});
+          if(line)lines.push(line);
+          const step=font*1.25,block=(lines.length-1)*step;
+          const center=position==="top"?canvas.height*.16+block/2:position==="middle"?canvas.height*.5:canvas.height*.82-block/2;
+          const y=center-block/2;
+          lines.forEach((l,i)=>{ctx.strokeText(l,canvas.width/2,y+i*step);ctx.fillText(l,canvas.width/2,y+i*step);});
+        }
+      };
+
+      ac=new AC();
+      const audioEl=new Audio(reelAudioUrl);audioEl.preload="auto";audioEl.loop=true;
+      const source=ac.createMediaElementSource(audioEl),gain=ac.createGain(),dest=ac.createMediaStreamDestination();
+      gain.gain.value=Math.max(0,Math.min(1,Number($("reel-volume").value)/100));
+      source.connect(gain);gain.connect(dest);gain.connect(ac.destination);
+
+      stream=canvas.captureStream(24);
+      dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+      const mimeCandidates=["video/webm;codecs=vp8,opus","video/webm;codecs=vp9,opus","video/webm"];
+      let options={videoBitsPerSecond:2500000};
+      const supported=mimeCandidates.find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t));
+      if(supported)options.mimeType=supported;
+      try{recorder=new MediaRecorder(stream,options);}
+      catch(firstError){
+        try{recorder=new MediaRecorder(stream);}
+        catch(_){throw Error("Your browser cannot start a WebM recording. Update Chrome or try another browser.");}
+      }
+
+      const chunks=[];
+      const done=new Promise((resolve,reject)=>{
+        recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+        recorder.onerror=e=>reject(Error(e.error?.message||"The browser stopped recording unexpectedly."));
+        recorder.onstop=()=>{
+          const type=recorder.mimeType||options.mimeType||"video/webm";
+          resolve(new Blob(chunks,{type}));
+        };
+      });
+      const stopRecording=()=>{
+        if(stopTimer)clearTimeout(stopTimer);
+        if(raf)cancelAnimationFrame(raf);
+        try{video.pause();}catch(_){}
+        try{audioEl.pause();}catch(_){}
+        if(recorder&&recorder.state!=="inactive")recorder.stop();
+      };
+      await ac.resume();
+      video.pause();audioEl.pause();video.currentTime=0;audioEl.currentTime=0;
+      draw();
+      recorder.start(500);
+      btn.textContent="Recording…";
+      await Promise.all([video.play(),audioEl.play()]);
+      const started=performance.now();
+      const tick=()=>{
+        draw();
+        if(video.ended||video.currentTime>=max||performance.now()-started>=max*1000){stopRecording();return;}
+        raf=requestAnimationFrame(tick);
+      };
+      tick();
+      stopTimer=setTimeout(stopRecording,Math.ceil(max*1000)+2500);
+      const result=await done;
+      if(!result.size)throw Error("The browser created an empty recording. Try a shorter clip or another browser.");
+
+      // Keep a visible manual download link: Android browsers sometimes block
+      // automatic downloads initiated after asynchronous recording work.
+      const url=URL.createObjectURL(result);
+      const link=document.createElement("a");
+      link.href=url;link.download="sunotext-reel.webm";link.textContent="Tap here to download your Reel (WebM)";
+      link.className="download-btn";link.style.display="inline-block";link.style.marginTop="10px";
+      const statusBox=$("suite-status");statusBox.replaceChildren(document.createTextNode("Reel export is ready ("+(result.size/1048576).toFixed(1)+" MB). "));
+      statusBox.append(link);
+      setTimeout(()=>URL.revokeObjectURL(url),10*60*1000);
+      // Also try the automatic download on browsers that support it.
+      try{link.click();}catch(_){}
+    }catch(e){
+      say("Reel export failed: "+(e&&e.message?e.message:"Unknown browser error")+". Your original files are unchanged.","error");
+    }finally{
+      if(stopTimer)clearTimeout(stopTimer);
+      if(raf)cancelAnimationFrame(raf);
+      if(recorder&&recorder.state!=="inactive"){try{recorder.stop();}catch(_){}}
+      if(ac)await ac.close().catch(()=>{});
+      if(stream)stream.getTracks().forEach(t=>t.stop());
+      btn.disabled=false;btn.textContent="Export vertical Reel (WebM)";
+    }
   });
 
   // 5. Translation via server-side OpenRouter; key remains on the server.
