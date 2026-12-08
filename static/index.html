@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=mobile-layout-20261207">
+  <link rel="stylesheet" href="/static/styles.css?v=creator-suite-20261208">
 </head>
 <body>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -269,6 +269,77 @@
         <audio id="dialogue-preview" class="editor-player" controls></audio>
         <p class="field-hint">Uses the Free MP3 Studio neural voice service. Each turn is generated separately and assembled in your browser. Generation is subject to service rate limits; the final export is WAV.</p>
       </section>
+
+      <section class="creator-suite" id="creator-suite" aria-labelledby="creator-suite-title">
+        <div class="field-label" id="creator-suite-title">SunoText Creator Suite <span class="optional">SIX NEW CREATION TOOLS</span></div>
+        <p class="field-hint">A set of experimental creator tools. Audio and video processing happens in your browser where possible.</p>
+        <nav class="suite-tabs" aria-label="Creator Suite tools">
+          <button class="suite-tab active" data-suite-tab="compare" type="button">1. Voice Lab</button>
+          <button class="suite-tab" data-suite-tab="emotion" type="button">2. Emotion</button>
+          <button class="suite-tab" data-suite-tab="subtitles" type="button">3. Subtitles</button>
+          <button class="suite-tab" data-suite-tab="reel" type="button">4. Reel Editor</button>
+          <button class="suite-tab" data-suite-tab="translate" type="button">5. Translator</button>
+          <button class="suite-tab" data-suite-tab="book" type="button">6. Audiobook</button>
+        </nav>
+        <div id="suite-status" class="suite-status" role="status" aria-live="polite">Creator Suite ready. Some tools depend on free provider availability and browser support.</div>
+        <section class="suite-panel" data-suite-panel="compare">
+          <h3>Voice Comparison Lab</h3><p class="field-hint">Generate the same short script with up to three selected neural voices. Each request consumes provider capacity.</p>
+          <label class="suite-field">Test script<textarea id="compare-text" maxlength="700" placeholder="Paste a short sentence to compare voices…"></textarea></label>
+          <label class="suite-field">Choose voices (select up to 3; Ctrl / long-press for multiple)<select id="compare-voices" multiple size="6" style="min-height:145px"></select></label>
+          <div class="suite-actions"><button id="compare-generate" class="library-button primary" type="button">Generate comparison</button></div>
+          <div id="compare-results" class="suite-results"></div>
+        </section>
+        <section class="suite-panel" data-suite-panel="emotion" hidden>
+          <h3>Emotion Detection</h3><p class="field-hint">A lightweight keyword-based helper suggests an expression. It is not a trained emotion model; always review its suggestion.</p>
+          <label class="suite-field">Paste your script<textarea id="emotion-text" maxlength="3000" placeholder="Paste Hindi, Marathi or English text…"></textarea></label>
+          <div class="suite-actions"><button id="emotion-detect" class="library-button primary" type="button">Analyze emotion</button></div>
+          <p id="emotion-result" class="field-hint">Your suggested expression will appear here.</p>
+          <label class="suite-field">Suggested expression<select id="emotion-choice"><option value="neutral">Neutral</option><option value="romantic">Romantic</option><option value="sad">Sad</option><option value="happy">Happy</option><option value="dramatic">Dramatic</option><option value="motivational">Motivational</option><option value="calm">Calm</option></select></label>
+          <label class="suite-field">Intensity <input id="emotion-intensity" type="range" min="0" max="100" step="5" value="65"></label>
+          <div class="suite-actions"><button id="emotion-apply" class="library-button primary" type="button" disabled>Apply to Voice Studio</button></div>
+        </section>
+        <section class="suite-panel" data-suite-panel="subtitles" hidden>
+          <h3>Smart Subtitle Designer</h3><p class="field-hint">Create caption blocks, preview a style and export estimated-timing SRT subtitles. Timing is not speech-synchronized.</p>
+          <label class="suite-field">Script<textarea id="designer-script" maxlength="10000" placeholder="Paste the narration script…"></textarea></label>
+          <div class="writer-grid">
+            <label>Maximum characters<input id="designer-max" type="number" min="12" max="90" value="36"></label>
+            <label>Minimum seconds per caption<input id="designer-duration" type="number" min="0.6" max="30" step="0.2" value="2.8"></label>
+            <label>Gap (seconds)<input id="designer-gap" type="number" min="0" max="3" step="0.1" value="0.2"></label>
+            <label>Caption style<select id="designer-style"><option value="bold">Bold</option><option value="neon">Neon</option><option value="minimal">Minimal</option></select></label>
+          </div>
+          <div class="suite-actions"><button id="subtitle-build" class="library-button primary" type="button">Build preview</button><button id="subtitle-download" class="library-button" type="button" disabled>Download SRT</button><button id="subtitle-use-main" class="library-button" type="button">Use in Voice Studio</button></div>
+          <p id="subtitle-count" class="field-hint">No captions created yet.</p><div id="subtitle-visual" class="suite-preview">Subtitle preview appears here.</div>
+        </section>
+        <section class="suite-panel" data-suite-panel="reel" hidden>
+          <h3>AI Reel Editor</h3><p class="field-hint">Combine a local video and voiceover into a vertical 720×1280 WebM export with a single static caption. This is a basic browser editor, not a full AI scene editor. Best supported in desktop Chrome.</p>
+          <label class="suite-field">Video file<input id="reel-video-file" type="file" accept="video/*"></label><video id="reel-video" class="reel-preview" controls playsinline></video>
+          <label class="suite-field">Voiceover audio<input id="reel-audio-file" type="file" accept="audio/*"></label><audio id="reel-audio" controls style="width:100%"></audio>
+          <div class="suite-actions"><button id="reel-use-latest" class="library-button" type="button">Use latest Studio audio</button></div>
+          <label class="suite-field">Caption overlay<input id="reel-caption" maxlength="180" placeholder="Your short caption"></label>
+          <label class="suite-field">Caption font size<input id="reel-font" type="number" min="20" max="64" value="38"></label>
+          <label class="suite-field">Maximum export seconds<input id="reel-duration" type="number" min="1" max="60" value="30"></label>
+          <canvas id="reel-canvas" width="720" height="1280"></canvas>
+          <div class="suite-actions"><button id="reel-export" class="library-button primary" type="button">Export vertical Reel (WebM)</button></div>
+        </section>
+        <section class="suite-panel" data-suite-panel="translate" hidden>
+          <h3>Multilingual Voice Translator</h3><p class="field-hint">Translate using the configured OpenRouter provider. Supported output choices are listed below; review translations before publishing.</p>
+          <label class="suite-field">Text to translate<textarea id="translate-input" maxlength="4500" placeholder="Enter your script…"></textarea></label>
+          <label class="suite-field">Translate into<select id="translate-language"><option>Hindi</option><option>Marathi</option><option>English</option><option>Spanish</option><option>French</option><option>German</option><option>Japanese</option><option>Arabic</option></select></label>
+          <div class="suite-actions"><button id="translate-run" class="library-button primary" type="button">Translate script</button><button id="translate-to-main" class="library-button" type="button">Use translated text in Studio</button></div>
+          <label class="suite-field">Translation<textarea id="translate-output" rows="6" readonly placeholder="Translation will appear here…"></textarea></label>
+        </section>
+        <section class="suite-panel" data-suite-panel="book" hidden>
+          <h3>Audiobook Maker</h3><p class="field-hint">Paste text and split it into paragraph-based chapters. Each generated chapter is a separate MP3. Each chapter must be 1,500 characters or fewer; long chapters need splitting before generation.</p>
+          <label class="suite-field">Book or story text<textarea id="book-text" maxlength="30000" placeholder="Paste your story. Separate chapters with blank lines…"></textarea></label>
+          <div class="suite-actions"><button id="book-split" class="library-button" type="button">Prepare chapters</button></div>
+          <div id="book-chapters" class="book-chapters"></div>
+          <label class="suite-field">Narrator voice<select id="book-voice"><option value="">Loading voices…</option></select></label>
+          <label class="suite-field">Narration style<select id="book-preset"><option value="natural">Natural</option><option value="romantic">Romantic</option><option value="storytelling">Storytelling</option><option value="calm">Calm</option></select></label>
+          <div class="suite-actions"><button id="book-generate" class="library-button primary" type="button" disabled>Generate selected chapters</button></div>
+          <p class="field-hint">Downloads individual MP3 files if ZIP packaging is unavailable. Check usage limits before generating many chapters.</p>
+        </section>
+      </section>
+
       <button class="generate-btn" id="generate-btn" type="button"><span>✦</span> Generate speech <span class="arrow">↗</span></button>
       <p class="secure-note"><span>⌑</span> Your text is processed securely and is not stored by SunoText.</p>
       <div id="status" class="status" role="status" aria-live="polite"></div>
@@ -281,6 +352,7 @@
     <section class="bottom-note"><span>✦</span> Made for the things you want heard.</section>
   </main>
   <footer><span>© 2026 SunoText</span><span>Words become sound.</span></footer>
-  <script src="/static/app.js?v=ai-writer-2-20261208"></script>
+  <script src="/static/app.js?v=creator-suite-20261208"></script>
+  <script src="/static/creator-suite.js?v=1"></script>
 </body>
 </html>
