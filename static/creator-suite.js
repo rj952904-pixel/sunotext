@@ -24,9 +24,15 @@
     } finally { clearTimeout(timer); }
   }
   async function makeAudio(text,voice,preset="natural") {
-    const r=await fetch("/api/generate-free",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,voice_id:voice,preset,language:"Other / multilingual",speed:1,pitch_hz:0,volume:100,emotion:"neutral",intensity:50})});
-    if(!r.ok){let d={};try{d=await r.json()}catch(_){}throw Error(d.detail||"Speech generation failed (HTTP "+r.status+").");}
-    const b=await r.blob();if(!b.size)throw Error("Speech service returned an empty audio file.");return b;
+    let lastError;
+    for(let attempt=1;attempt<=2;attempt++){
+      try{
+        const r=await fetch("/api/generate-free",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,voice_id:voice,preset,language:"Other / multilingual",speed:1,pitch_hz:0,volume:100,emotion:"neutral",intensity:50})});
+        if(!r.ok){let d={};try{d=await r.json()}catch(_){}const err=Error(d.detail||"Speech generation failed (HTTP "+r.status+").");if(r.status===429||r.status===400)throw err;lastError=err;if(attempt===2)throw err;await new Promise(resolve=>setTimeout(resolve,1500*attempt));continue;}
+        const b=await r.blob();if(!b.size)throw Error("Speech service returned an empty audio file.");return b;
+      }catch(e){lastError=e;if(attempt===2||/HTTP 400|HTTP 429/.test(e.message))throw e;await new Promise(resolve=>setTimeout(resolve,1500*attempt));}
+    }
+    throw lastError||Error("Speech generation failed. Please retry.");
   }
   function fillVoiceSelect(select,list) { select.replaceChildren();list.forEach(v=>{const o=document.createElement("option");o.value=v.voice_id;o.textContent=(v.name||v.voice_id)+" · "+(v.locale||"");select.append(o);}); }
   // Feature navigation
@@ -116,7 +122,7 @@
     let cursor=0;subtitleRows=lines.map((caption,i)=>{const seconds=Math.max(dur,caption.split(/\s+/).length/2.7);const row={i:i+1,start:cursor,end:cursor+seconds,text:caption};cursor+=seconds+gap;return row;});
     const style=$("designer-style").value,preview=$("subtitle-visual");preview.innerHTML=subtitleRows.slice(0,4).map(x=>'<div class="subtitle-sample '+style+'">'+escapeHtml(x.text)+'</div>').join("");
     $("subtitle-count").textContent=subtitleRows.length+" captions · "+cursor.toFixed(1)+" seconds estimated";
-    $("subtitle-download").disabled=false;say("Subtitle preview built. Check timing against your actual audio.","success");
+    $("subtitle-download").disabled=false;say("Created "+subtitleRows.length+" captions. Timing is estimated; adjust it against your actual audio before publishing.","success");
   });
   $("subtitle-download").addEventListener("click",()=>{
     if(!subtitleRows.length)return;
@@ -128,18 +134,30 @@
   // 4. Reel editor: browser-local preview and real-time MediaRecorder export when supported.
   let reelVideoUrl=null,reelAudioUrl=null,reelAudioBlob=null;
   const video=$("reel-video"),audio=$("reel-audio"),canvas=$("reel-canvas"),ctx=canvas.getContext("2d");
-  $("reel-video-file").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;if(reelVideoUrl)URL.revokeObjectURL(reelVideoUrl);reelVideoUrl=blobUrl(f);video.src=reelVideoUrl;video.load();});
-  $("reel-audio-file").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;reelAudioBlob=f;if(reelAudioUrl)URL.revokeObjectURL(reelAudioUrl);reelAudioUrl=blobUrl(f);audio.src=reelAudioUrl;audio.load();});
+  $("reel-video-file").addEventListener("change",e=>{
+    const f=e.target.files&&e.target.files[0];if(!f)return;
+    if(reelVideoUrl)URL.revokeObjectURL(reelVideoUrl);
+    reelVideoUrl=blobUrl(f);video.src=reelVideoUrl;video.load();
+    say("Video selected. Wait for its preview and duration to load before exporting.");
+  });
+  video.addEventListener("loadedmetadata",()=>say("Video ready ("+Math.round(video.duration||0)+" seconds). Add voiceover audio, then export.","success"));
+  video.addEventListener("error",()=>say("This video format could not be previewed by your browser. Try MP4 (H.264) video.","error"));
+  $("reel-audio-file").addEventListener("change",e=>{
+    const f=e.target.files&&e.target.files[0];if(!f)return;
+    reelAudioBlob=f;if(reelAudioUrl)URL.revokeObjectURL(reelAudioUrl);
+    reelAudioUrl=blobUrl(f);audio.src=reelAudioUrl;audio.load();
+    say("Voiceover audio selected. Wait for the audio player to load, then export.");
+  });
   $("reel-use-latest").addEventListener("click",()=>{const src=$("audio-player").src;if(!src)return say("Generate a voiceover in the main studio first.","error");fetch(src).then(r=>r.blob()).then(b=>{reelAudioBlob=b;if(reelAudioUrl)URL.revokeObjectURL(reelAudioUrl);reelAudioUrl=blobUrl(b);audio.src=reelAudioUrl;return audio.play().catch(()=>{});}).then(()=>say("Latest generated voiceover loaded.","success")).catch(e=>say("Could not load the latest audio: "+e.message,"error"));});
   $("reel-export").addEventListener("click",async()=>{
-    if(!video.src||!video.videoWidth)return say("Choose a video file and wait for its preview to load.","error");
+    if(!video.src||!video.videoWidth||!Number.isFinite(video.duration))return say("Choose a supported video and wait until its preview and duration finish loading.","error");
     if(!reelAudioBlob)return say("Choose an audio file or load your latest voiceover.","error");
-    if(!window.MediaRecorder||!canvas.captureStream)return say("This browser cannot export video. Use Chrome on desktop or export audio and subtitles separately.","error");
+    if(!window.MediaRecorder||!canvas.captureStream||!ctx)return say("Video export is not supported in this browser. Try the latest Chrome browser; subtitles and audiobook downloads work separately.","error");
     const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return say("Audio mixing is not supported in this browser.","error");
     const btn=$("reel-export");btn.disabled=true;
     let ac,recorder,stream;
     try{
-      const duration=Math.min(video.duration||0,Number($("reel-duration").value)||video.duration||0);if(!Number.isFinite(duration)||duration<=0)throw Error("Video duration is unavailable.");
+      const requested=Number($("reel-duration").value);const duration=Math.min(video.duration,Number.isFinite(requested)&&requested>0?requested:video.duration);if(!Number.isFinite(duration)||duration<=0)throw Error("Video duration is unavailable. Re-select the video and wait for it to load.");
       const max= Math.min(60,duration);canvas.width=720;canvas.height=1280;
       ac=new AC();const audioEl=new Audio(reelAudioUrl);audioEl.crossOrigin="anonymous";audioEl.loop=true;
       const source=ac.createMediaElementSource(audioEl),dest=ac.createMediaStreamDestination();source.connect(dest);source.connect(ac.destination);
@@ -150,7 +168,7 @@
       const done=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:mime}));recorder.onerror=()=>reject(Error("Video recording failed."));});
       const caption=$("reel-caption").value.trim(),font=Math.max(20,Math.min(64,Number($("reel-font").value)||38));
       const draw=()=>{ctx.fillStyle="#080b12";ctx.fillRect(0,0,canvas.width,canvas.height);const vw=video.videoWidth,vh=video.videoHeight,scale=Math.max(canvas.width/vw,canvas.height/vh),w=vw*scale,h=vh*scale;ctx.drawImage(video,(canvas.width-w)/2,(canvas.height-h)/2,w,h);if(caption){ctx.font="700 "+font+"px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineWidth=7;ctx.strokeStyle="rgba(0,0,0,.85)";ctx.fillStyle="#fff";const words=caption.split(/\s+/),lines=[];let line="";words.forEach(word=>{const test=(line+" "+word).trim();if(ctx.measureText(test).width>canvas.width-70&&line){lines.push(line);line=word;}else line=test;});if(line)lines.push(line);const y=canvas.height*.78-(lines.length-1)*font*.62;lines.forEach((l,i)=>{ctx.strokeText(l,canvas.width/2,y+i*font*1.25);ctx.fillText(l,canvas.width/2,y+i*font*1.25);});}};
-      await ac.resume();video.currentTime=0;audioEl.currentTime=0;await video.play();await audioEl.play();recorder.start(250);
+      await ac.resume();video.currentTime=0;audioEl.currentTime=0;await Promise.all([video.play(),audioEl.play()]);recorder.start(250);
       const started=performance.now();await new Promise(resolve=>{const tick=()=>{draw();if(video.ended||video.currentTime>=max||performance.now()-started>max*1000){video.pause();audioEl.pause();recorder.stop();resolve();}else requestAnimationFrame(tick);};tick();});
       const result=await done;download(result,"sunotext-reel.webm");say("Reel exported as WebM. Check the file before posting; use MP4 conversion if your platform requires MP4.","success");
     }catch(e){if(recorder&&recorder.state!=="inactive")recorder.stop();say("Reel export: "+e.message,"error");}
@@ -211,14 +229,17 @@
       }
       if(window.JSZip){
         const zip=new JSZip();files.forEach(f=>zip.file(f.name,f.blob));
-        zip.file("README.txt","SunoText audiobook chapters. Chapters are separate MP3 files; join them in an audio editor if you need one continuous audiobook.");
-        say("Packaging "+files.length+" MP3 file(s) into one ZIP…");
+        zip.file("README.txt","SunoText audiobook chapters. Each chapter is a separate MP3 file.");
+        say("Packaging "+files.length+" MP3 file(s)…");
         const out=await zip.generateAsync({type:"blob"});download(out,"sunotext-audiobook.zip");
-        say(files.length+" chapter audio file(s) packaged into one audiobook ZIP.","success");
-      } else if(files.length===1){
-        download(files[0].blob,files[0].name);say("Chapter MP3 generated and downloaded.","success");
+        say(files.length+" chapter MP3 file(s) packaged into one ZIP.","success");
       } else {
-        throw Error("ZIP packaging library did not load. Refresh the page and try again; no files were lost.");
+        // Do not fail generation merely because the optional ZIP CDN is blocked.
+        for(let i=0;i<files.length;i++){
+          download(files[i].blob,files[i].name);
+          if(i<files.length-1)await new Promise(resolve=>setTimeout(resolve,1200));
+        }
+        say(files.length+" chapter MP3 file(s) generated. Downloads started individually.","success");
       }
     }catch(e){say("Audiobook generation failed: "+(e.message||"Unknown error")+". Your selected chapters are still saved; you can retry.","error");}
     finally{btn.disabled=false;btn.textContent="Generate selected chapters";}
