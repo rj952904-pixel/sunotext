@@ -171,9 +171,21 @@
   $("book-split").addEventListener("click",()=>{
     const raw=$("book-text").value.trim();if(!raw)return say("Paste your book or story first.","error");
     const chunks=raw.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean);
-    const chapters=chunks.length>1?chunks:raw.match(/[\s\S]{1,1200}(?:\s|$)/g)||[];
-    bookParts=chapters.map((text,i)=>({title:"Chapter "+(i+1),text})).filter(x=>x.text);
-    if(bookParts.length>30)bookParts=bookParts.slice(0,30);
+    const sourceChapters=chunks.length>1?chunks:[raw];
+    // Break every source chapter into provider-safe pieces (max 1,200 chars),
+    // preserving word boundaries so long chapters never fail preflight validation.
+    const chapters=[];
+    sourceChapters.forEach((chapter)=>{
+      let rest=chapter;
+      while(rest.length>1200){
+        let cut=rest.lastIndexOf(" ",1200);
+        if(cut<600)cut=1200;
+        chapters.push(rest.slice(0,cut).trim());
+        rest=rest.slice(cut).trim();
+      }
+      if(rest)chapters.push(rest);
+    });
+    bookParts=chapters.slice(0,30).map((text,i)=>({title:"Chapter "+(i+1),text}));
     $("book-chapters").innerHTML=bookParts.map((x,i)=>'<div class="book-chapter"><label><input type="checkbox" checked data-book-index="'+i+'"> '+escapeHtml(x.title)+' · '+x.text.length+' characters</label><button type="button" class="library-button" data-book-edit="'+i+'">Preview</button></div>').join("");
     $("book-generate").disabled=!bookParts.length;say(bookParts.length+" chapter(s) prepared. Select chapters to generate.","success");
   });
@@ -181,8 +193,8 @@
   $("book-generate").addEventListener("click",async()=>{
     const selected=[...$("book-chapters").querySelectorAll("[data-book-index]:checked")].map(x=>bookParts[Number(x.dataset.bookIndex)]).filter(Boolean);
     if(!selected.length)return say("Select at least one prepared chapter first.","error");
-    if(selected.some(x=>x.text.length>1500))return say("A chapter is over 1,500 characters. Split it into shorter sections first.","error");
-    const btn=$("book-generate");btn.disabled=true;const files=[];
+    if(selected.length>8)return say("Select up to 8 chapters per batch to stay within the free speech service limit. Generate the next batch after this one finishes.","error");
+    const btn=$("book-generate");btn.disabled=true;btn.textContent="Generating…";const files=[];
     try{
       // Reuse the voice already loaded into the dropdown. Do not call the remote
       // voice-list endpoint again on every Generate click.
@@ -200,13 +212,16 @@
       if(window.JSZip){
         const zip=new JSZip();files.forEach(f=>zip.file(f.name,f.blob));
         zip.file("README.txt","SunoText audiobook chapters. Chapters are separate MP3 files; join them in an audio editor if you need one continuous audiobook.");
+        say("Packaging "+files.length+" MP3 file(s) into one ZIP…");
         const out=await zip.generateAsync({type:"blob"});download(out,"sunotext-audiobook.zip");
+        say(files.length+" chapter audio file(s) packaged into one audiobook ZIP.","success");
+      } else if(files.length===1){
+        download(files[0].blob,files[0].name);say("Chapter MP3 generated and downloaded.","success");
       } else {
-        files.forEach((f,i)=>setTimeout(()=>download(f.blob,f.name),i*900));
+        throw Error("ZIP packaging library did not load. Refresh the page and try again; no files were lost.");
       }
-      say(files.length+" chapter audio file(s) generated and downloaded.","success");
     }catch(e){say("Audiobook generation failed: "+(e.message||"Unknown error")+". Your selected chapters are still saved; you can retry.","error");}
-    finally{btn.disabled=false;}
+    finally{btn.disabled=false;btn.textContent="Generate selected chapters";}
   });
   (async()=>{
     const select=$("book-voice");
