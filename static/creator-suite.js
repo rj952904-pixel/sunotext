@@ -197,7 +197,15 @@
 
       stream=canvas.captureStream(24);
       dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
-      const mimeCandidates=["video/webm;codecs=vp8,opus","video/webm;codecs=vp9,opus","video/webm"];
+      // Prefer a genuine MP4 recording when this browser can encode it.
+      // MediaRecorder cannot convert WebM to MP4; unsupported browsers use WebM.
+      const mimeCandidates=[
+        "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+        "video/mp4",
+        "video/webm;codecs=vp8,opus",
+        "video/webm;codecs=vp9,opus",
+        "video/webm"
+      ];
       let options={videoBitsPerSecond:2500000};
       const supported=mimeCandidates.find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t));
       if(supported)options.mimeType=supported;
@@ -244,9 +252,13 @@
       // automatic downloads initiated after asynchronous recording work.
       const url=URL.createObjectURL(result);
       const link=document.createElement("a");
-      link.href=url;link.download="sunotext-reel.webm";link.textContent="Tap here to download your Reel (WebM)";
+      const isMp4=(recorder.mimeType||result.type||"").toLowerCase().includes("mp4");
+      const extension=isMp4?"mp4":"webm";
+      link.href=url;link.download="sunotext-reel."+extension;
+      link.textContent="Tap here to download your Reel ("+extension.toUpperCase()+")";
       link.className="download-btn";link.style.display="inline-block";link.style.marginTop="10px";
-      const statusBox=$("suite-status");statusBox.replaceChildren(document.createTextNode("Reel export is ready ("+(result.size/1048576).toFixed(1)+" MB). "));
+      const statusBox=$("suite-status");
+      statusBox.replaceChildren(document.createTextNode("Reel export is ready as "+extension.toUpperCase()+" ("+(result.size/1048576).toFixed(1)+" MB). "+(isMp4?"Your browser supports MP4 recording. ":"This browser does not support MP4 recording, so WebM was created instead. ")));
       statusBox.append(link);
       setTimeout(()=>URL.revokeObjectURL(url),10*60*1000);
       // Also try the automatic download on browsers that support it.
