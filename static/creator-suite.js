@@ -56,12 +56,12 @@
     const scores=rules.map(([name,re])=>({name,score:(t.match(new RegExp(re.source,"gi"))||[]).length}));
     scores.sort((a,b)=>b.score-a.score);const winner=scores[0].score?scores[0].name:"neutral";
     $("emotion-result").textContent="Suggested expression: "+winner[0].toUpperCase()+winner.slice(1)+". This is a simple keyword-based suggestion; review it yourself.";
-    $("emotion-choice").value=winner;$("emotion-intensity").value=winner==="neutral"?35:65;
+    $("emotion-choice").value=winner;$("emotion-suite-intensity").value=winner==="neutral"?35:65;
     $("emotion-apply").disabled=false;say("Emotion suggestion ready. You can change it before applying.","success");
   });
   $("emotion-apply").addEventListener("click",()=>{
-    $("emotion").value=$("emotion-choice").value;$("emotion-intensity").value=$("emotion-intensity").value;
-    $("emotion-intensity-value").textContent=$("emotion-intensity").value+"%";
+    $("emotion").value=$("emotion-choice").value;$("emotion-suite-intensity").value=$("emotion-suite-intensity").value;
+    $("emotion-intensity-value").textContent=$("emotion-suite-intensity").value+"%";
     say("Expression copied to the main Voice Studio controls.","success");
   });
 
